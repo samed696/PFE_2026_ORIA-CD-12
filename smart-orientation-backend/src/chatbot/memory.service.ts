@@ -745,7 +745,8 @@ export class MemoryService {
   deserialize(data: string): ConversationMemory {
     try {
       return JSON.parse(data) as ConversationMemory;
-    } catch {
+    } catch (e) {
+      console.warn("[memory] deserialize failed:", e);
       return this.initializeMemory();
     }
   }

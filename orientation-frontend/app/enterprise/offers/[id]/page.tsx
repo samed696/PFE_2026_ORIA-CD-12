@@ -156,8 +156,8 @@ export default function OfferDetailPage() {
                 {compatibleStudents.length === 0 ? (
                   <EmptyState
                     icon={Users}
-                    title="No compatible students yet"
-                    description="Students will appear here when they match your offer requirements"
+                    title={t("enterprisePages.noStudentsYet")}
+                    description={t("enterprisePages.noStudentsDesc")}
                     iconColor="blue"
                     className="p-8"
                   />

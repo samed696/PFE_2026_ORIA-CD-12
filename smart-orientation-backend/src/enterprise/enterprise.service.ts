@@ -287,9 +287,7 @@ export class EnterpriseService {
 
     // Calculate compatibility percentage for each student
     const compatibleStudents = students.map((student) => {
-      const studentSkillNames = student.skills.map((s) =>
-        s.name.toLowerCase(),
-      );
+      const studentSkillNames = student.skills.map((s) => s.name.toLowerCase());
 
       if (requiredSkillNames.length === 0) {
         return { student, compatibility: 0 };

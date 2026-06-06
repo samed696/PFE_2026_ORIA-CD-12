@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { signIn, useSession } from "next-auth/react"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card"
-import { Input } from "../components/ui/input"
-import { Button } from "../components/ui/button"
-import { Label } from "../components/ui/label"
+import Image from "next/image"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/lib/components/ui/card"
+import { Input } from "@/lib/components/ui/input"
+import { Button } from "@/lib/components/ui/button"
+import { Label } from "@/lib/components/ui/label"
 import { Chrome } from "lucide-react"
 import Link from "next/link"
 import { API_BASE_URL } from "@/lib/api/config"
@@ -68,8 +69,7 @@ export default function AuthPage() {
       // save token
 localStorage.setItem("token", data.access_token)
 localStorage.setItem("email", email)
-
-// 🔥 هذا الجديد
+if (data.user?.role) localStorage.setItem("role", data.user.role)
 
       // redirect
 if (data.user.role === "ADMIN") {
@@ -149,7 +149,17 @@ if (data.user.role === "ADMIN") {
         <BackToHomeButton />
       </div>
 
-      <div className="mx-auto flex min-h-[calc(100vh-6rem)] w-full max-w-md items-center justify-center">
+      <div className="mx-auto flex min-h-[calc(100vh-6rem)] w-full max-w-md flex-col items-center justify-center">
+        <Link href="/" className="mb-8 block">
+          <Image
+            src="/logo-oria.png"
+            alt="ORIA Logo"
+            width={140}
+            height={60}
+            priority
+            style={{ width: "auto", height: "60px" }}
+          />
+        </Link>
 
         <Card className="w-full rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-300/20 dark:border-slate-800 dark:bg-slate-900/95">
 

@@ -1,5 +1,4 @@
 import StudentNavbar from "../layouts/StudentNavbar"
-import FloatingAIChat from "../components/FloatingAIChat"
 import StudentRouteGuard from "../components/StudentRouteGuard"
 import HomeButton from "../components/navigation/HomeButton"
 import DashboardButton from "../components/navigation/DashboardButton"
@@ -16,7 +15,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         <HomeButton compact />
         <DashboardButton compact />
       </div>
-      <FloatingAIChat />
     </StudentRouteGuard>
   )
 }

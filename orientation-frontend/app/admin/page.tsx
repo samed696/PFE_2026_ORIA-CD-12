@@ -158,7 +158,8 @@ export default function AdminDashboard() {
       })
       const data = await res.json()
       setMessage(data.message || t("common.success"))
-    } catch {
+    } catch (e) {
+      console.warn("[admin] domain update failed:", e)
       setMessage(t("errors.generic"))
     } finally {
       setLoading(false)
@@ -183,7 +184,8 @@ export default function AdminDashboard() {
         { id: Date.now(), ...notification, createdAt: new Date().toISOString() },
         ...current,
       ])
-    } catch {
+    } catch (e) {
+      console.warn("[admin] send notification failed:", e)
       setMessage(t("errors.generic"))
     } finally {
       setLoading(false)
@@ -196,10 +198,10 @@ export default function AdminDashboard() {
     { label: t("dashboard.title"), value: stats?.totals?.filieres ?? 0, icon: LineChart },
     { label: t("nav.test"), value: stats?.totals?.tests ?? 0, icon: Bell },
   ]
-  const bacChart = (stats?.bacTypes ?? []).map((item: any, index: number) => ({ label: item.bacType, value: item.count, color: palette[index % palette.length] }))
-  const domainChart = (stats?.popularDomains ?? []).map((item: any, index: number) => ({ label: item.domain, value: item.count, color: palette[index % palette.length] }))
-  const trendChart = (stats?.orientationTrends ?? []).map((item: any) => ({ label: item.date, value: item.count }))
-  const marketChart = (stats?.market ?? []).map((item: any, index: number) => ({ label: item.domain, value: item.jobs, color: palette[index % palette.length] }))
+  const bacChart = (stats?.bacTypes ?? []).map((item: { bacType: string; count: number }, index: number) => ({ label: item.bacType, value: item.count, color: palette[index % palette.length] }))
+  const domainChart = (stats?.popularDomains ?? []).map((item: { domain: string; count: number }, index: number) => ({ label: item.domain, value: item.count, color: palette[index % palette.length] }))
+  const trendChart = (stats?.orientationTrends ?? []).map((item: { date: string; count: number }) => ({ label: item.date, value: item.count }))
+  const marketChart = (stats?.market ?? []).map((item: { domain: string; jobs: number }, index: number) => ({ label: item.domain, value: item.jobs, color: palette[index % palette.length] }))
 
   return (
     <div className="min-h-screen bg-slate-100 px-4 py-8 dark:bg-slate-950">
@@ -332,7 +334,7 @@ export default function AdminDashboard() {
                   <p className="text-sm text-slate-500">{item.message}</p>
                 </div>
               ))}
-              {notifications.length === 0 && <p className="text-sm text-slate-500">Aucune notification envoyee.</p>}
+              {notifications.length === 0 && <p className="text-sm text-slate-500">{t("notifications.noNotificationsDesc")}</p>}
             </div>
           </section>
         </div>

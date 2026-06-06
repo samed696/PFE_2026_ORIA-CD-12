@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { Card, CardContent } from '../../lib/components/ui/card';
-import { Input } from '../../lib/components/ui/input';
-import { Select } from '../../lib/components/ui/select';
-import { fetchAISuggestions } from '../../lib/api/ai-client';
-import type { AIResponse, BacType } from '../../lib/types/ai';
+import { useState, useEffect } from 'react';
+import { Card, CardContent } from '@/lib/components/ui/card';
+import { Input } from '@/lib/components/ui/input';
+import { Select } from '@/lib/components/ui/select';
+import { fetchAISuggestions } from '@/lib/api/ai-client';
+import type { AIResponse, BacType } from '@/lib/types/ai';
 import { useTranslations } from '@/lib/i18n/context';
 
 export default function AISuggestionsPage() {
@@ -16,6 +16,27 @@ export default function AISuggestionsPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<AIResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-load T Score from localStorage
+  useEffect(() => {
+    const email = localStorage.getItem('email');
+    const compKey = email ? `comparisonData_${email}` : null;
+    if (!compKey) return;
+    const data = localStorage.getItem(compKey)
+    if (data) {
+      try {
+        const parsed = JSON.parse(data)
+        if (parsed.tScore != null) {
+          setScore(String(parsed.tScore))
+        }
+        if (parsed.bacType) {
+          setBac(parsed.bacType as BacType)
+        }
+      } catch (err) {
+        console.warn("[AISuggestions] Failed to parse localStorage data:", err)
+      }
+    }
+  }, [])
 
   const handleGetSuggestions = async () => {
     if (!score || isNaN(Number(score))) {

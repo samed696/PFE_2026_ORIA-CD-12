@@ -153,9 +153,10 @@ export default function TScoreContent() {
       setProbability({ percentage: prob, color });
     }
 
-    // Save to localStorage
+    // Save to localStorage (user-scoped)
+    const tcalcEmail = typeof window !== "undefined" ? localStorage.getItem("email") : null;
     localStorage.setItem(
-      `tcalc_${filiereId}`,
+      tcalcEmail ? `tcalc_${tcalcEmail}_${filiereId}` : `tcalc_${filiereId}`,
       JSON.stringify({
         result: calculatedResult,
         inputs: numericValues,

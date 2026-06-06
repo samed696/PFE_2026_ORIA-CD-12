@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -142,6 +142,67 @@ export class AdminService {
     };
   }
 
+  async updateStudent(
+    id: number,
+    data: { name?: string; email?: string; bacType?: string },
+  ) {
+    const student = await this.prisma.student.findUnique({
+      where: { id },
+      include: { user: true },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
+    if (data.email && data.email !== student.user?.email) {
+      const existing = await this.prisma.user.findUnique({
+        where: { email: data.email },
+      });
+      if (existing) throw new ConflictException('Email already in use');
+    }
+
+    const updateData: Record<string, any> = {};
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.bacType !== undefined) updateData.bacType = data.bacType;
+
+    const updatedStudent = await this.prisma.student.update({
+      where: { id },
+      data: updateData,
+      include: { user: { select: { email: true } } },
+    });
+
+    if (data.email && student.userId) {
+      await this.prisma.user.update({
+        where: { id: student.userId },
+        data: { email: data.email },
+      });
+      updatedStudent.user = { email: data.email };
+    }
+
+    return updatedStudent;
+  }
+
+  async deleteStudent(id: number) {
+    const student = await this.prisma.student.findUnique({
+      where: { id },
+      include: { user: true },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
+    await this.prisma.notification.deleteMany({ where: { studentId: id } });
+    await this.prisma.roadmap.deleteMany({ where: { studentId: id } });
+    await this.prisma.orientationTest.deleteMany({ where: { studentId: id } });
+    await this.prisma.recommendationReport.deleteMany({
+      where: { studentId: id },
+    });
+
+    await this.prisma.student.delete({ where: { id } });
+
+    if (student.userId) {
+      await this.prisma.user.delete({ where: { id: student.userId } });
+    }
+
+    return { success: true, message: 'Student deleted successfully' };
+  }
+
   domains() {
     try {
       const parsed = JSON.parse(
@@ -157,7 +218,8 @@ export class AdminService {
         careerPaths:
           domain.roadmap?.beginner?.career_paths ?? domain.career_paths ?? [],
       }));
-    } catch {
+    } catch (e) {
+      console.warn("[admin] failed to parse domain data:", e);
       return [];
     }
   }
@@ -270,7 +332,8 @@ export class AdminService {
         jobs: Array.isArray(group.jobs) ? group.jobs.length : 0,
         demand: group.demand ?? 'A verifier',
       }));
-    } catch {
+    } catch (e) {
+      console.warn("[admin] failed to parse orientation data:", e);
       return [];
     }
   }

@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { MarketTrendsService } from './market-trends.service';
-import { Public } from '../auth/public.decorator';
+import { Public } from '../common/decorators/public.decorator';
 
 @Controller('market-trends')
 export class MarketTrendsController {

@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Param, Patch, Delete, Body, ParseIntPipe } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -36,6 +36,19 @@ export class AdminController {
       parseInt(page) || 1,
       parseInt(limit) || 20,
     );
+  }
+
+  @Patch('students/:id')
+  updateStudent(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { name?: string; email?: string; bacType?: string },
+  ) {
+    return this.adminService.updateStudent(id, body);
+  }
+
+  @Delete('students/:id')
+  deleteStudent(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.deleteStudent(id);
   }
 
   @Get('domains')

@@ -1,20 +1,21 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { useAuthUser } from "@/lib/use-auth-user"
+import { useAuth } from "@/lib/auth-context"
 
-/**
- * Minimal client-side guard for student protected pages.
- * - Unauthenticated => /login
- * - Wrong role => /access-denied
- */
 export default function StudentRouteGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { isAuthenticated, isLoading, logout, user } = useAuthUser()
+  const { isAuthenticated, isLoading, logout, user } = useAuth()
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    if (!mounted) return
     if (isLoading) return
 
     if (!isAuthenticated) {
@@ -22,14 +23,12 @@ export default function StudentRouteGuard({ children }: { children: React.ReactN
       return
     }
 
-    // Role stored in localStorage by existing auth flow
     const role = typeof window !== "undefined" ? window.localStorage.getItem("role") : null
     if (role && role !== "STUDENT") {
       router.replace("/access-denied")
     }
-  }, [isAuthenticated, isLoading, router])
+  }, [mounted, isAuthenticated, isLoading, router])
 
-  // Prevent initial render flashing protected content
   if (isLoading) {
     return null
   }
@@ -45,4 +44,3 @@ export default function StudentRouteGuard({ children }: { children: React.ReactN
 
   return <>{children}</>
 }
-

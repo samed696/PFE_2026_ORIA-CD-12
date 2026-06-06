@@ -2,24 +2,26 @@
 
 import { useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
-import { useSession, signOut } from "next-auth/react"
-import { Loader2, BarChart3, TrendingUp, User } from "lucide-react"
+import { useSession } from "next-auth/react"
+import { Loader2, BarChart3, TrendingUp, User, Trash2 } from "lucide-react"
 import { Card, CardContent } from "lib/components/ui/card"
-import { Button } from "lib/components/ui/button"
-import { Input } from "lib/components/ui/input"
-import { Select } from "lib/components/ui/select"
 import { API_BASE_URL } from "@/lib/api/config"
 import { useTranslations } from "@/lib/i18n/context"
+import { useAuth } from "@/lib/auth-context"
 
 export default function Dashboard() {
   const t = useTranslations()
-  const [fg, setFG] = useState(0)
-  const [student, setStudent] = useState<any>(null)
-  const [filieres, setFilieres] = useState<any[]>([])
-  const [comparison, setComparison] = useState<any>(null)
+  interface FiliereData { id: string; program: string; institution: string; domain: string }
+  interface ComparisonData { filiereName: string; date: string; tScore: string; lastScore: string; probability: number }
+  const [filieres, setFilieres] = useState<FiliereData[]>([])
+  const [comparison, setComparison] = useState<ComparisonData | null>(null)
+  const [dataLoading, setDataLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [fgScore, setFgScore] = useState<number | null>(null)
 
   const router = useRouter()
   const { data: session, status } = useSession()
+  const { user } = useAuth()
 
   useEffect(() => {
     const token = localStorage.getItem("token")
@@ -29,51 +31,79 @@ export default function Dashboard() {
       return
     }
 
-    if (token) {
-      fetch(`${API_BASE_URL}/student/me`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      })
-      .then(async (res) => {
-        if (!res.ok) {
-          return
-        }
-
-        const text = await res.text()
-
-        if (!text) {
-          return
-        }
-
-        const data = JSON.parse(text)
-
-        setStudent(data)
-        setFG(data?.FG || 0)
-      })
-      .catch(() => {})
-    }
+    setDataLoading(true)
 
     // ✅ filieres
     fetch(`${API_BASE_URL}/student/me/orientation`)
-      .then(res => res.json())
-      .then(data => {
-        setFilieres(data || [])
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json()
       })
-  }, [status, session, router])
+      .then(data => {
+        setFilieres(Array.isArray(data) ? data : [])
+      })
+      .catch((err) => console.error("[Dashboard] Failed to fetch filieres:", err))
+      .finally(() => setDataLoading(false))
+  }, [status, session, router, t])
 
-  // ✅ Load comparison data automatically from localStorage
+  // Load FG score from localStorage (user-scoped)
   useEffect(() => {
-    const data = localStorage.getItem("comparisonData")
+    const fg = user?.email ? localStorage.getItem(`FG_${user.email}`) : localStorage.getItem("FG");
+    if (fg) {
+      setFgScore(Number(fg));
+    }
+  }, [user?.email]);
+
+  // Load comparison data automatically from localStorage
+  useEffect(() => {
+    const compKey = user?.email ? `comparisonData_${user.email}` : null;
+    if (!compKey) return;
+    const data = localStorage.getItem(compKey)
     if (data) {
       setComparison(JSON.parse(data))
     }
-  }, [])
+  }, [user?.email])
 
-  if (status === "loading") {
+  const handleDeleteComparison = () => {
+    const compKey = user?.email ? `comparisonData_${user.email}` : null;
+    if (compKey) localStorage.removeItem(compKey)
+    setComparison(null)
+  }
+
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return ""
+    try {
+      const d = new Date(dateStr)
+      return d.toLocaleDateString("fr-TN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    } catch (err) {
+      console.warn("[Dashboard] Failed to format date:", err)
+      return ""
+    }
+  }
+
+  if (status === "loading" || dataLoading) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-screen bg-slate-100 dark:bg-slate-950">
         <Loader2 className="h-8 w-8 animate-spin text-slate-900 dark:text-slate-100" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex-1 flex items-center justify-center min-h-screen bg-slate-100 dark:bg-slate-950">
+        <div className="text-center">
+          <p className="text-red-600 dark:text-red-400 mb-4">{error}</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors">
+            {t("common.retry")}
+          </button>
+        </div>
       </div>
     )
   }
@@ -101,7 +131,7 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.fgScore")}</p>
-                  <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 mt-2">{fg}</p>
+                  <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 mt-2">{fgScore ?? user.fg ?? 0}</p>
                 </div>
               </CardContent>
             </Card>
@@ -114,7 +144,7 @@ export default function Dashboard() {
                 <div>
                   <p className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.bacType")}</p>
                   <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 mt-2">
-                    {student?.bacType || "-"}
+                    {user.bacType || "-"}
                   </p>
                 </div>
               </CardContent>
@@ -128,7 +158,7 @@ export default function Dashboard() {
                 <div>
                   <p className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.average")}</p>
                   <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100 mt-2">
-                    {student?.bacAverage ?? 0}
+                    {user.bacAverage ?? 0}
                   </p>
                 </div>
               </CardContent>
@@ -137,20 +167,37 @@ export default function Dashboard() {
         {/* Comparison Section */}
         <Card className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_24px_70px_-30px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900/90">
           <CardContent className="p-6">
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4">{t("dashboard.latestCalculation")}</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">{t("dashboard.latestCalculation")}</h2>
+              {comparison && (
+                <button
+                  onClick={handleDeleteComparison}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 transition-colors"
+                  title="Supprimer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Supprimer</span>
+                </button>
+              )}
+            </div>
 
             {comparison ? (
               <>
-                <p className="text-lg font-semibold text-blue-600 dark:text-blue-400 mb-4">
+                <p className="text-lg font-semibold text-blue-600 dark:text-blue-400 mb-1">
                   {comparison.filiereName}
                 </p>
+                {comparison.date && (
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">
+                    {formatDate(comparison.date)}
+                  </p>
+                )}
                 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <Card className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_24px_70px_-30px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900/90">
                     <CardContent className="p-4 text-center">
                       <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.yourScore")}</h3>
                       <p className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-                        {parseFloat(comparison.tScore).toFixed(2)}
+                        {comparison.tScore != null ? parseFloat(comparison.tScore).toFixed(2) : "-"}
                       </p>
                     </CardContent>
                   </Card>
@@ -159,7 +206,7 @@ export default function Dashboard() {
                     <CardContent className="p-4 text-center">
                       <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.lastYearScore")}</h3>
                       <p className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-                        {parseFloat(comparison.lastScore).toFixed(2)}
+                        {comparison.lastScore != null ? parseFloat(comparison.lastScore).toFixed(2) : "-"}
                       </p>
                     </CardContent>
                   </Card>
@@ -167,14 +214,16 @@ export default function Dashboard() {
                   <Card className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_24px_70px_-30px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900/90">
                     <CardContent className="p-4 text-center">
                       <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("dashboard.acceptanceProbability")}</h3>
-                      <p className={`text-xl font-bold ${
-                        comparison.probability >= 70 ? "green" : 
-                        comparison.probability >= 40 ? "orange" : "red"
-                      }-600 dark:${
-                        comparison.probability >= 70 ? "green" : 
-                        comparison.probability >= 40 ? "orange" : "red"
-                      }-400 mt-1`}>
-                        {comparison.probability}%
+                      <p className={`text-xl font-bold mt-1 ${
+                        comparison.probability == null
+                          ? "text-slate-400 dark:text-slate-500"
+                          : comparison.probability >= 70
+                          ? "text-green-600 dark:text-green-400"
+                          : comparison.probability >= 40
+                          ? "text-orange-600 dark:text-orange-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}>
+                        {comparison.probability != null ? `${comparison.probability}%` : "-"}
                       </p>
                     </CardContent>
                   </Card>

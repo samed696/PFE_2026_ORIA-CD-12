@@ -5,6 +5,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
+interface CareerInfo {
+  title: string;
+  description: string;
+  demand: string;
+  outlook: string;
+}
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -331,23 +338,20 @@ export class ReportsService {
   private buildGroupedCareers(
     value: any,
     allowedDomains: string[],
-  ): Array<{ domain: string; careers: string[] }> {
+  ): Array<{ domain: string; careers: CareerInfo[] }> {
     const list = Array.isArray(value) ? value : [];
     const normalizedAllowed = allowedDomains
       .map((d) => this.normalizeDomainField(d))
       .filter(Boolean) as string[];
 
-    const pickAllowed = (domain: any) => {
-      const dn = this.normalizeDomainField(domain);
-      if (!dn) return false;
-      return normalizedAllowed.some(
+    const filtered = list.filter((item) => {
+      const dn = this.normalizeDomainField(item?.domain);
+      return dn && normalizedAllowed.some(
         (a) => a.toLowerCase() === dn.toLowerCase(),
       );
-    };
+    });
 
-    const filtered = list.filter((item) => pickAllowed(item?.domain));
-
-    const groups: Record<string, string[]> = {};
+    const groups: Record<string, CareerInfo[]> = {};
 
     for (const item of filtered) {
       const domain = this.normalizeDomainField(item?.domain);
@@ -355,20 +359,184 @@ export class ReportsService {
       const jobs = Array.isArray(item.jobs) ? item.jobs : [];
 
       for (const job of jobs) {
-        const title = job?.title ?? job?.name;
-        const desc = job?.future_outlook ?? job?.description;
-        const careerLine = `• ${title ?? 'Métier'}${desc ? `: ${desc}` : ''}`;
         if (!groups[domain]) groups[domain] = [];
-        groups[domain].push(careerLine);
+        if (groups[domain].length < 6) {
+          groups[domain].push({
+            title: job?.title ?? job?.name ?? 'Metier',
+            description: job?.description ?? '',
+            demand: job?.demand ?? 'Moyenne',
+            outlook: job?.future_outlook ?? '',
+          });
+        }
       }
     }
 
     return Object.entries(groups)
-      .map(([domain, careers]) => ({
-        domain,
-        careers: Array.from(new Set(careers)).slice(0, 6),
-      }))
+      .map(([domain, careers]) => ({ domain, careers }))
       .sort((a, b) => a.domain.localeCompare(b.domain));
+  }
+
+  private getFallbackCareers(domainField: string): CareerInfo[] {
+    const normalized = domainField.trim().toLowerCase();
+    const matches = (patterns: (string | RegExp)[]) =>
+      patterns.some((p) =>
+        typeof p === 'string'
+          ? normalized.includes(p.toLowerCase())
+          : p.test(domainField),
+      );
+
+    if (matches(['it', 'informatique', 'tech', 'dev', 'programmation', 'software'])) {
+      return [
+        { title: 'Developpeur Full Stack', description: 'Cree des applications web et mobiles completes', demand: 'Tres elevee', outlook: 'Excellent' },
+        { title: 'Data Analyst', description: 'Analyse et visualise les donnees pour la decision', demand: 'Elevee', outlook: 'En croissance' },
+        { title: 'DevOps Engineer', description: 'Automatise et optimise les infrastructures IT', demand: 'Tres elevee', outlook: 'Excellent' },
+      ];
+    }
+    if (matches(['cyber', 'securite', 'security'])) {
+      return [
+        { title: 'Analyste Cybersecurite', description: 'Protege les systemes contre les menaces', demand: 'Tres elevee', outlook: 'Excellent' },
+        { title: 'Pentester', description: 'Teste la securite des applications et reseaux', demand: 'Elevee', outlook: 'En croissance' },
+        { title: 'Consultant Securite', description: 'Conseille les entreprises sur la securite IT', demand: 'Elevee', outlook: 'Stable' },
+      ];
+    }
+    if (matches(['design', 'graphisme', 'ux', 'ui', 'art', 'graphique'])) {
+      return [
+        { title: 'Designer UX/UI', description: 'Concoit des interfaces utilisateur intuitives', demand: 'Elevee', outlook: 'En croissance' },
+        { title: 'Designer Graphique', description: 'Cree des visuels pour branding et communication', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Designer Produit', description: 'Concoit l experience de produits numeriques', demand: 'Moyenne', outlook: 'En croissance' },
+      ];
+    }
+    if (matches(['data', 'ia', 'ai', 'machine learning', 'big data'])) {
+      return [
+        { title: 'Data Scientist', description: 'Cree des modeles predictifs et analyse les donnees', demand: 'Tres elevee', outlook: 'Excellent' },
+        { title: 'Ingenieur IA', description: 'Developpe des solutions d intelligence artificielle', demand: 'Tres elevee', outlook: 'Excellent' },
+        { title: 'Analyste Donnees', description: 'Transforme les donnees en insights exploitables', demand: 'Elevee', outlook: 'En croissance' },
+      ];
+    }
+    if (matches(['marketing', 'business', 'gestion', 'finance', 'commerce', 'economie'])) {
+      return [
+        { title: 'Chef Projet Marketing', description: 'Elabore et pilote la strategie marketing digitale', demand: 'Elevee', outlook: 'Stable' },
+        { title: 'Analyste Financier', description: 'Analyse les performances et conseille les investissements', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Responsable Communication', description: 'Gere la strategie de communication et l image de marque', demand: 'Moyenne', outlook: 'Stable' },
+      ];
+    }
+    if (matches(['sante', 'medical', 'medecine', 'pharmacie', 'infirmier', 'health'])) {
+      return [
+        { title: 'Medecin Generaliste', description: 'Diagnostique et traite les pathologies courantes', demand: 'Tres elevee', outlook: 'Stable' },
+        { title: 'Pharmacien', description: 'Delivre des medicaments et conseille les patients', demand: 'Elevee', outlook: 'Stable' },
+        { title: 'Infirmier Diplome', description: 'Prodigue les soins et assiste les medecins', demand: 'Tres elevee', outlook: 'Stable' },
+      ];
+    }
+    if (matches(['engineering', 'genie', 'ingenieur', 'mecanique', 'electrique', 'civil', 'industriel'])) {
+      return [
+        { title: 'Ingenieur Mecanique', description: 'Concoit et optimise des systemes mecaniques', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Ingenieur Genie Civil', description: 'Supervise des projets de construction et d infrastructure', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Ingenieur Electrique', description: 'Concoit des systemes electriques et electroniques', demand: 'Elevee', outlook: 'En croissance' },
+      ];
+    }
+    if (matches(['sport', 'coaching', 'fitness', 'sportif'])) {
+      return [
+        { title: 'Coach Sportif', description: 'Encadre et motive des athletes ou groupes fitness', demand: 'Moyenne', outlook: 'En croissance' },
+        { title: 'Kinesitherapeute', description: 'Reeduque et rehabilite les patients par la kinesitherapie', demand: 'Elevee', outlook: 'Stable' },
+        { title: 'Preparateur Physique', description: 'Optimise la condition physique des athletes', demand: 'Moyenne', outlook: 'En croissance' },
+      ];
+    }
+    if (matches(['education', 'enseignement', 'professeur', 'formateur', 'enseignant'])) {
+      return [
+        { title: 'Enseignant', description: 'Dispense des cours et evalue les etudiants', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Formateur Professionnel', description: 'Forme aux competences professionnelles', demand: 'Moyenne', outlook: 'En croissance' },
+        { title: 'Conseiller Pedagogique', description: 'Accompagne l innovation pedagogique', demand: 'Faible', outlook: 'Niche' },
+      ];
+    }
+    if (matches(['droit', 'law', 'avocat', 'juridique', 'juriste'])) {
+      return [
+        { title: 'Avocat', description: 'Conseille et defend des clients en justice', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Notaire', description: 'Authentifie les actes et conseille juridiquement', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Juriste Entreprise', description: 'Conseille sur les aspects legaux de l entreprise', demand: 'Moyenne', outlook: 'Stable' },
+      ];
+    }
+    if (matches(['science', 'biologie', 'chimie', 'physique', 'recherche', 'environnement'])) {
+      return [
+        { title: 'Chercheur Scientifique', description: 'Mene des recherches de pointe en laboratoire', demand: 'Faible', outlook: 'Limite' },
+        { title: 'Biologiste Medical', description: 'Effectue des analyses biologiques en laboratoire', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Specialiste Environnement', description: 'Assure la conformite environnementale et la durabilite', demand: 'Moyenne', outlook: 'En croissance' },
+      ];
+    }
+    if (matches(['langues', 'languages', 'lettres', 'traduction', 'linguistique'])) {
+      return [
+        { title: 'Traducteur Professionnel', description: 'Traduit des documents techniques et litteraires', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Interpret', description: 'Assure l interpretation en conferences et reunions', demand: 'Moyenne', outlook: 'Stable' },
+        { title: 'Redacteur de Contenu', description: 'Cree du contenu multilingue pour le web', demand: 'Moyenne', outlook: 'En croissance' },
+      ];
+    }
+
+    return [
+      { title: 'Consultant', description: 'Conseille les entreprises sur des sujets strategiques', demand: 'Moyenne', outlook: 'Stable' },
+      { title: 'Chef de Projet', description: 'Pilote des projets et coordonne les equipes', demand: 'Elevee', outlook: 'En croissance' },
+      { title: 'Entrepreneur', description: 'Cree et developpe sa propre entreprise', demand: 'Variable', outlook: 'Variable' },
+    ];
+  }
+
+  private categorizeSkills(skills: string[]): { technical: string[]; soft: string[] } {
+    const softKeywords = [
+      'communication', 'teamwork', 'leadership', 'problem solving', 'creativite',
+      'gestion', 'organisation', 'adaptation', 'collaboration', 'empathie',
+      'negociation', 'esprit equipe', 'resilience', 'initiative', 'autonomie',
+      'rigueur', 'motivation', 'confiance', 'ecoute', 'patience', 'relation',
+      'travail equipe', 'creativity', 'team', 'management', 'resolution',
+      'critical thinking', 'time management', 'coordination', 'soft skill',
+      'relationnel', 'adaptabilite', 'flexibilite', 'persuasion', 'lead',
+      'coaching', 'mentoring', 'presentation', 'public speaking',
+    ];
+
+    const technical: string[] = [];
+    const soft: string[] = [];
+
+    for (const skill of skills) {
+      const s = String(skill).toLowerCase().trim();
+      if (softKeywords.some((k) => s.includes(k))) {
+        soft.push(String(skill));
+      } else {
+        technical.push(String(skill));
+      }
+    }
+
+    return { technical, soft };
+  }
+
+  private drawTagRow(
+    commands: string[],
+    startX: number,
+    startY: number,
+    tags: string[],
+    bgColor: string,
+    textColor: string,
+    maxWidth: number,
+  ): number {
+    let x = startX;
+    let y = startY;
+    const tagH = 14;
+    const gapX = 6;
+    const gapY = 6;
+    const padX = 6;
+
+    for (const tag of tags.slice(0, 14)) {
+      const text = this.clean(tag).slice(0, 22);
+      const tw = Math.max(text.length * 4 + padX * 2, 22);
+
+      if (x + tw > startX + maxWidth && x > startX) {
+        x = startX;
+        y -= tagH + gapY;
+      }
+
+      this.drawRect(commands, x, y - tagH + 2, tw, tagH - 2, bgColor);
+      this.drawRect(commands, x, y - tagH + 2, tw, tagH - 2, bgColor);
+      commands.push(`q ${this.color(textColor)} RG 0.5 w ${x} ${y - tagH + 2} ${tw} ${tagH - 2} re S Q`);
+      this.drawText(commands, x + padX, y - 4, text, 7, textColor, 'F2');
+      x += tw + gapX;
+    }
+
+    return y;
   }
 
   private buildRoadmapCards(
@@ -434,7 +602,7 @@ export class ReportsService {
     this.drawRect(page1, 0, 742, 595, 100, '1F4FD8');
     this.drawRect(page1, 32, 766, 54, 42, 'FFFFFF');
     this.drawText(page1, 46, 790, 'SO', 18, '1F4FD8', 'F2');
-    this.drawText(page1, 104, 796, 'Smart Orientation', 24, 'FFFFFF', 'F2');
+    this.drawText(page1, 104, 796, 'ORIA', 24, 'FFFFFF', 'F2');
     this.drawText(
       page1,
       104,
@@ -556,82 +724,187 @@ export class ReportsService {
       data.dominantDomains,
       'fr',
     );
-    this.drawSectionTitle(page2, 32, 746, 'Roadmap recommandations');
-    y = 714;
+    const roadmapTitle = roadmapCards.length > 0
+      ? roadmapCards[0].domain
+      : 'Domaine principal';
+    const bullets = roadmapCards.length > 0 ? roadmapCards[0].bullets.slice(0, 5) : [];
 
-    roadmapCards.slice(0, 2).forEach((card, index) => {
-      const cardFill = index % 2 === 0 ? 'F8FAFC' : 'F0F9FF';
-      const cardStroke = index % 2 === 0 ? 'E2E8F0' : 'BAE6FD';
-      this.drawCard(page2, 32, y - 38, 531, 120, cardFill, cardStroke);
-      this.drawText(
-        page2,
-        48,
-        y + 62,
-        `Domaine: ${this.clean(card.domain)}`,
-        11,
-        '1D4ED8',
-        'F2',
-      );
+    const stepLabels = [
+      'Bases & Fondamentaux',
+      'Premiers Projets',
+      'Outils & Methodes',
+      'Approfondissement',
+      'Professionnalisation',
+    ];
+    const stepColors = ['1D4ED8', '2563EB', '3B82F6', '60A5FA', '93C5FD'];
 
-      let yy = y + 44;
-      card.bullets.slice(0, 5).forEach((b) => {
-        if (yy < 110) return;
-        this.drawText(
-          page2,
-          56,
-          yy,
-          this.clean(b).replace(/^•\s*/, ''),
-          9,
-          '334155',
-          'F1',
-        );
-        yy -= 14;
-      });
+    /* ------------------------------------------------------------------ */
+    /*  SPACING CONSTANTS                                                  */
+    /*  All values in PDF points (1/72 inch).                              */
+    /*  Larger Y = higher on page. Content flows top → bottom.            */
+    /* ------------------------------------------------------------------ */
+    const G = {
+      SECT: 28,          // vertical gap between two sections
+      LINE: 20,          // gap from section line to next element
+      LABEL: 14,         // gap between content items
+      CAT_TAG: 24,       // gap from category baseline to tag row startY
+      TAG_CAT: 18,       // gap from tag row return Y to next category baseline
+      STEP_H: 36,        // roadmap step card height
+      STEP_GAP: 14,      // gap between roadmap steps
+      STEP_TOTAL: 50,    // STEP_H + STEP_GAP
+      CARD_H: 50,        // career card height
+      CARD_GAP: 14,      // gap between career cards
+      MARGIN_L: 44,      // left content margin
+      MARGIN_R: 20,      // right margin padding for tags
+      PAGE_BOTTOM: 60,   // minimum Y before footer
+    };
 
-      y -= 136;
+    /* ================================================================== */
+    /*  1. ROADMAP RECOMMANDE                                             */
+    /* ================================================================== */
+    let cursorY = 746;
+    this.drawSectionTitle(page2, 32, cursorY, '1. Roadmap Recommande');
+
+    // Domain label: 20px below section line (line at cursorY-10)
+    cursorY -= 10 + G.LINE;
+    this.drawText(page2, G.MARGIN_L, cursorY, `Domaine: ${this.clean(roadmapTitle)}`, 10, '1D4ED8', 'F2');
+
+    // Timeline: 14px below domain label baseline
+    cursorY -= G.LABEL;
+    const timelineTop = cursorY;
+
+    if (bullets.length > 0) {
+      const lineBottom = timelineTop - (bullets.length - 1) * G.STEP_TOTAL + G.STEP_GAP;
+      this.drawLine(page2, 40, timelineTop, 40, lineBottom, 'CBD5E1');
+    }
+
+    bullets.forEach((bullet, i) => {
+      const sy = timelineTop - i * G.STEP_TOTAL;      // top of this step's card
+      const cardBottom = sy - G.STEP_H + 4;            // bottom edge of card rect
+      const cardTop = cardBottom + (G.STEP_H - 4);     // top edge of card rect
+      const midY = sy - G.STEP_H / 2;                  // vertical center of step
+
+      // Step number circle
+      this.drawRect(page2, 36, midY - 6, 8, 8, stepColors[i]);
+      this.drawText(page2, 38, midY + 2, String(i + 1), 6, 'FFFFFF', 'F2');
+
+      // Card background + border
+      this.drawCard(page2, 52, cardBottom, 507, G.STEP_H - 4, 'F8FAFC', 'E2E8F0');
+      // Left accent bar
+      this.drawRect(page2, 52, cardBottom, 3, G.STEP_H - 4, stepColors[i]);
+
+      // Step title — near top of card
+      this.drawText(page2, 62, cardTop - 8, stepLabels[i], 9, '1E40AF', 'F2');
+      // Step description — below title
+      this.drawText(page2, 62, cardBottom + 10, this.clean(bullet).replace(/^[•\s]+/, '').slice(0, 70), 7, '475569');
     });
 
-    this.drawSectionTitle(page2, 32, y - 8, 'Carrieres et metiers');
-    y -= 40;
+    // Cursor now points to below the last step
+    cursorY = timelineTop - bullets.length * G.STEP_TOTAL;
+
+    /* ================================================================== */
+    /*  2. COMPETENCES A DEVELOPPER                                        */
+    /* ================================================================== */
+    cursorY -= G.SECT;
+    this.drawSectionTitle(page2, 32, cursorY, '2. Competences a Developper');
+
+    const { technical, soft } = this.categorizeSkills(data.skills);
+
+    // Content starts below section line
+    cursorY -= 10 + G.LINE;
+
+    if (technical.length > 0) {
+      this.drawText(page2, G.MARGIN_L, cursorY, 'Competences Techniques', 9, '1D4ED8', 'F2');
+      cursorY -= G.CAT_TAG;
+      cursorY = this.drawTagRow(page2, G.MARGIN_L, cursorY, technical, 'DBEAFE', '1E40AF', 531 - G.MARGIN_R);
+      cursorY -= G.TAG_CAT;
+    }
+
+    if (soft.length > 0) {
+      this.drawText(page2, G.MARGIN_L, cursorY, 'Soft Skills', 9, '059669', 'F2');
+      cursorY -= G.CAT_TAG;
+      cursorY = this.drawTagRow(page2, G.MARGIN_L, cursorY, soft, 'D1FAE5', '065F46', 531 - G.MARGIN_R);
+      cursorY -= G.TAG_CAT;
+    }
+
+    if (technical.length === 0 && soft.length === 0) {
+      this.drawText(page2, G.MARGIN_L, cursorY, 'Aucune competence definie pour le moment.', 9, '94A3B8');
+      cursorY -= G.LABEL;
+    }
+
+    /* ================================================================== */
+    /*  3. CARRIERES & METIERS                                             */
+    /* ================================================================== */
+    cursorY -= G.SECT;
+    this.drawSectionTitle(page2, 32, cursorY, '3. Carrieres & Metiers');
 
     const topDomains = this.getFallbackTopDomains({
       dominantDomains: data.dominantDomains,
     });
-    const careersGrouped = this.buildGroupedCareers(
+    let careersGrouped = this.buildGroupedCareers(
       data.recommendations,
       topDomains,
     );
 
-    if (!careersGrouped.length) {
-      this.drawText(
-        page2,
-        44,
-        y,
-        'Aucune carrière disponible pour ton profil.',
-        10,
-        '475569',
-        'F1',
-      );
-    } else {
-      careersGrouped.slice(0, 2).forEach((group, gi) => {
-        if (y < 96) return;
-        this.drawText(
-          page2,
-          44,
-          y,
-          `Domaine: ${this.clean(group.domain)}`,
-          10,
-          '1D4ED8',
-          'F2',
-        );
-        y -= 16;
-        group.careers.slice(0, 6).forEach((c) => {
-          if (y < 96) return;
-          this.drawText(page2, 56, y, this.clean(c), 9, '475569', 'F1');
-          y -= 14;
-        });
-        y -= 10;
-      });
+    if (careersGrouped.length === 0 || careersGrouped.every((g) => g.careers.length === 0)) {
+      careersGrouped = topDomains.map((d) => ({
+        domain: d,
+        careers: this.getFallbackCareers(d),
+      }));
+    }
+
+    const careersList = careersGrouped.flatMap((g) => g.careers).slice(0, 3);
+
+    // Content starts below section line
+    cursorY -= 10 + G.LINE;
+
+    careersList.forEach((career, i) => {
+      const cardH = G.CARD_H;
+      const cardBottom = cursorY - i * (cardH + G.CARD_GAP);
+      const cardTop = cardBottom + cardH;
+
+      if (cardBottom < G.PAGE_BOTTOM) return;
+
+      const fillColor = i % 2 === 0 ? 'F8FAFC' : 'EFF6FF';
+      const accentColor = i === 0 ? '1D4ED8' : i === 1 ? '3B82F6' : '60A5FA';
+
+      this.drawCard(page2, G.MARGIN_L, cardBottom, 507, cardH, fillColor, 'E2E8F0');
+      this.drawRect(page2, G.MARGIN_L, cardBottom, 3, cardH, accentColor);
+
+      // Title — near top-left of card (10pt bold)
+      this.drawText(page2, G.MARGIN_L + 12, cardTop - 10, this.clean(career.title).slice(0, 30), 10, '0F172A', 'F2');
+
+      // Description — bottom half of card (8pt)
+      this.drawText(page2, G.MARGIN_L + 12, cardBottom + 10, this.clean(career.description).slice(0, 72), 8, '475569');
+
+      // Badge colors
+      const isHighDemand = /haute|high|elevee|tres/i.test(career.demand);
+      const isTres = career.demand.toLowerCase().includes('tres');
+      const demandBg = isHighDemand ? (isTres ? 'DCFCE7' : 'FEF9C3') : 'FEE2E2';
+      const demandFg = demandBg === 'DCFCE7' ? '166534' : demandBg === 'FEF9C3' ? '854D0E' : '991B1B';
+      const outlookGood = /excellent|fort|growing|tres/i.test(career.outlook);
+      const outlookBg = outlookGood ? 'DCFCE7' : 'FEF9C3';
+      const outlookFg = outlookBg === 'DCFCE7' ? '166534' : '854D0E';
+
+      // Both badges sit side-by-side on the same row as the title, top-right
+      const badgeW = 56;
+      const badgeH = 12;
+      const badgeTextY = cardTop - 24;        // 6pt text baseline (4px below title bottom)
+      const badgeRectY = cardTop - 28;        // rect bottom (12px high → top at cardTop-16)
+      const gapBadge = 5;
+
+      const outlookX = 490 - badgeW;           // right-aligned
+      const demandX = outlookX - gapBadge - badgeW;
+
+      this.drawRect(page2, demandX, badgeRectY, badgeW, badgeH, demandBg);
+      this.drawText(page2, demandX + 3, badgeTextY, this.clean(career.demand).slice(0, 8), 6, demandFg, 'F2');
+
+      this.drawRect(page2, outlookX, badgeRectY, badgeW, badgeH, outlookBg);
+      this.drawText(page2, outlookX + 3, badgeTextY, this.clean(career.outlook).slice(0, 8), 6, outlookFg, 'F2');
+    });
+
+    if (careersList.length === 0) {
+      this.drawText(page2, G.MARGIN_L, cursorY, 'Aucune carriere disponible pour ton profil.', 10, '94A3B8');
     }
 
     this.drawFooter(page2, 2, date);
@@ -768,7 +1041,7 @@ export class ReportsService {
       commands,
       32,
       32,
-      'Smart Orientation - rapport confidentiel etudiant',
+      'ORIA - rapport confidentiel etudiant',
       8,
       '64748B',
     );

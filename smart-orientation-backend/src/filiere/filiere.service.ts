@@ -1,11 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { exec } from 'child_process';
 import * as fs from 'fs';
+import * as path from 'path';
 import { BacType } from '@prisma/client';
 
 @Injectable()
 export class FiliereService {
+  private readonly logger = new Logger(FiliereService.name);
   constructor(private prisma: PrismaService) {}
 
   private normalizeBacLabel(value: any): string {
@@ -202,15 +204,14 @@ export class FiliereService {
     return { message: 'Guide imported successfully' };
   }
   async processPdf(file: Express.Multer.File) {
-    // 1️⃣ نحفظ PDF
-    const filePath = `scripts/${file.originalname}`;
+    const safeName = path.basename(file.originalname);
+    const filePath = `scripts/${safeName}`;
     fs.writeFileSync(filePath, file.buffer);
 
-    // 2️⃣ نشغّل Python
     await new Promise((resolve, reject) => {
       exec(`python scripts/convert.py ${filePath}`, (error, stdout, stderr) => {
         if (error) {
-          console.error(stderr);
+          this.logger.error(`PDF processing failed: ${stderr}`);
           return reject(error);
         }
         resolve(stdout);

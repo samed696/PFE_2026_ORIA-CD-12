@@ -4,6 +4,6 @@ import { MarketTrendsService } from './market-trends.service';
 
 @Module({
   controllers: [MarketTrendsController],
-  providers: [MarketTrendsService]
+  providers: [MarketTrendsService],
 })
 export class MarketTrendsModule {}

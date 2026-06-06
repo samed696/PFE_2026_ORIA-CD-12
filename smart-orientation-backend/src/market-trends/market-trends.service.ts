@@ -7,7 +7,6 @@ import { Injectable } from '@nestjs/common';
  */
 @Injectable()
 export class MarketTrendsService {
-
   //////////////////////////////
   // Enriched Mock Datasets
   //////////////////////////////
@@ -20,8 +19,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 2.5,
       growthRate: 22,
-      salaryAvg: 42000,
-      salaryRange: '35,000 - 55,000 TND',
+      salaryAvg: 2200,
+      salaryRange: '1,800 - 3,000 TND',
       topSkills: ['React', 'Node.js', 'TypeScript', 'Python', 'Docker'],
       category: 'Tech',
     },
@@ -32,9 +31,15 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 1.8,
       growthRate: 35,
-      salaryAvg: 48000,
-      salaryRange: '40,000 - 65,000 TND',
-      topSkills: ['Python', 'Machine Learning', 'SQL', 'TensorFlow', 'Statistics'],
+      salaryAvg: 2800,
+      salaryRange: '2,200 - 3,800 TND',
+      topSkills: [
+        'Python',
+        'Machine Learning',
+        'SQL',
+        'TensorFlow',
+        'Statistics',
+      ],
       category: 'Tech',
     },
     {
@@ -44,9 +49,14 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 1.2,
       growthRate: 28,
-      salaryAvg: 50000,
-      salaryRange: '42,000 - 70,000 TND',
-      topSkills: ['Network Security', 'Ethical Hacking', 'Compliance', 'Risk Management'],
+      salaryAvg: 3000,
+      salaryRange: '2,500 - 4,000 TND',
+      topSkills: [
+        'Network Security',
+        'Ethical Hacking',
+        'Compliance',
+        'Risk Management',
+      ],
       category: 'Tech',
     },
     {
@@ -56,8 +66,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 1.5,
       growthRate: 25,
-      salaryAvg: 55000,
-      salaryRange: '45,000 - 75,000 TND',
+      salaryAvg: 3500,
+      salaryRange: '3,000 - 4,500 TND',
       topSkills: ['AWS', 'Azure', 'GCP', 'DevOps', 'Kubernetes'],
       category: 'Tech',
     },
@@ -68,9 +78,14 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 0.5,
       growthRate: 8,
-      salaryAvg: 60000,
-      salaryRange: '50,000 - 80,000 TND',
-      topSkills: ['Diagnostic', 'Patient Care', 'Medical Ethics', 'Communication'],
+      salaryAvg: 4000,
+      salaryRange: '3,000 - 5,500 TND',
+      topSkills: [
+        'Diagnostic',
+        'Patient Care',
+        'Medical Ethics',
+        'Communication',
+      ],
       category: 'Medical',
     },
     {
@@ -80,8 +95,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 1.0,
       growthRate: 12,
-      salaryAvg: 25000,
-      salaryRange: '18,000 - 35,000 TND',
+      salaryAvg: 1500,
+      salaryRange: '1,200 - 2,200 TND',
       topSkills: ['Soins Infirmiers', 'Urgences', 'Pharmacologie', 'Empathie'],
       category: 'Medical',
     },
@@ -92,9 +107,14 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 4.5,
       growthRate: 15,
-      salaryAvg: 32000,
-      salaryRange: '25,000 - 45,000 TND',
-      topSkills: ['Biologie Moléculaire', 'Génétique', 'Analyse Labo', 'Bioinformatique'],
+      salaryAvg: 1800,
+      salaryRange: '1,400 - 2,500 TND',
+      topSkills: [
+        'Biologie Moléculaire',
+        'Génétique',
+        'Analyse Labo',
+        'Bioinformatique',
+      ],
       category: 'Medical',
     },
     {
@@ -104,8 +124,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 3.2,
       growthRate: 18,
-      salaryAvg: 38000,
-      salaryRange: '30,000 - 50,000 TND',
+      salaryAvg: 2400,
+      salaryRange: '1,800 - 3,200 TND',
       topSkills: ['Excel', 'SQL', 'Power BI', 'Finance', 'Modélisation'],
       category: 'Business',
     },
@@ -116,8 +136,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 2.8,
       growthRate: 20,
-      salaryAvg: 45000,
-      salaryRange: '35,000 - 60,000 TND',
+      salaryAvg: 2800,
+      salaryRange: '2,200 - 3,800 TND',
       topSkills: ['Agile', 'Scrum', 'Management', 'Communication', 'JIRA'],
       category: 'Business',
     },
@@ -128,8 +148,8 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 2.0,
       growthRate: 5,
-      salaryAvg: 40000,
-      salaryRange: '32,000 - 55,000 TND',
+      salaryAvg: 2500,
+      salaryRange: '2,000 - 3,500 TND',
       topSkills: ['Comptabilité', 'Audit', 'Fiscalité', 'ERP'],
       category: 'Business',
     },
@@ -140,8 +160,8 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 3.0,
       growthRate: 10,
-      salaryAvg: 38000,
-      salaryRange: '30,000 - 50,000 TND',
+      salaryAvg: 2200,
+      salaryRange: '1,800 - 3,000 TND',
       topSkills: ['AutoCAD', 'BIM', 'Structure', 'Matériaux', 'Gestion Projet'],
       category: 'Engineering',
     },
@@ -152,8 +172,8 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 4.0,
       growthRate: 8,
-      salaryAvg: 35000,
-      salaryRange: '28,000 - 48,000 TND',
+      salaryAvg: 2000,
+      salaryRange: '1,600 - 2,800 TND',
       topSkills: ['CAO', 'Électricité', 'Mécanique', 'Automation'],
       category: 'Engineering',
     },
@@ -164,9 +184,15 @@ export class MarketTrendsService {
       demandLevel: 'HIGH',
       unemploymentRate: 1.0,
       growthRate: 40,
-      salaryAvg: 52000,
-      salaryRange: '42,000 - 75,000 TND',
-      topSkills: ['Deep Learning', 'NLP', 'Computer Vision', 'Python', 'PyTorch'],
+      salaryAvg: 3200,
+      salaryRange: '2,500 - 4,200 TND',
+      topSkills: [
+        'Deep Learning',
+        'NLP',
+        'Computer Vision',
+        'Python',
+        'PyTorch',
+      ],
       category: 'Tech',
     },
     {
@@ -176,8 +202,8 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 6.0,
       growthRate: 10,
-      salaryAvg: 22000,
-      salaryRange: '15,000 - 35,000 TND',
+      salaryAvg: 1600,
+      salaryRange: '1,200 - 2,500 TND',
       topSkills: ['Psychothérapie', 'Évaluation', 'Empathie', 'Écoute Active'],
       category: 'Social',
     },
@@ -188,21 +214,26 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 8.5,
       growthRate: 5,
-      salaryAvg: 20000,
-      salaryRange: '12,000 - 30,000 TND',
+      salaryAvg: 1400,
+      salaryRange: '1,000 - 2,200 TND',
       topSkills: ['Rédaction', 'SEO', 'Réseaux Sociaux', 'Montage Vidéo'],
       category: 'Media',
     },
     {
       domain: 'Droit',
-      title: 'Avocat d\'Affaires',
+      title: "Avocat d'Affaires",
       demand: 'Moyenne',
       demandLevel: 'MEDIUM',
       unemploymentRate: 5.5,
       growthRate: 7,
-      salaryAvg: 45000,
-      salaryRange: '30,000 - 70,000 TND',
-      topSkills: ['Droit des Sociétés', 'Négociation', 'Contentieux', 'Conseil'],
+      salaryAvg: 3000,
+      salaryRange: '2,000 - 4,500 TND',
+      topSkills: [
+        'Droit des Sociétés',
+        'Négociation',
+        'Contentieux',
+        'Conseil',
+      ],
       category: 'Legal',
     },
     {
@@ -212,9 +243,14 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 4.5,
       growthRate: 12,
-      salaryAvg: 28000,
-      salaryRange: '20,000 - 40,000 TND',
-      topSkills: ['Agronomie', 'Irrigation', 'Développement Durable', 'Gestion'],
+      salaryAvg: 1800,
+      salaryRange: '1,400 - 2,600 TND',
+      topSkills: [
+        'Agronomie',
+        'Irrigation',
+        'Développement Durable',
+        'Gestion',
+      ],
       category: 'Agriculture',
     },
     {
@@ -224,8 +260,8 @@ export class MarketTrendsService {
       demandLevel: 'MEDIUM',
       unemploymentRate: 5.0,
       growthRate: 8,
-      salaryAvg: 35000,
-      salaryRange: '25,000 - 50,000 TND',
+      salaryAvg: 2200,
+      salaryRange: '1,600 - 3,200 TND',
       topSkills: ['AutoCAD', 'SketchUp', 'Design', 'Urbanisme', 'DAO'],
       category: 'Engineering',
     },
@@ -233,14 +269,70 @@ export class MarketTrendsService {
 
   // Annual evolution data (2019-2026)
   private readonly annualEvolution = [
-    { year: 2019, tech: 15, medical: 10, business: 8, engineering: 12, social: 5 },
-    { year: 2020, tech: 18, medical: 12, business: 6, engineering: 10, social: 4 },
-    { year: 2021, tech: 25, medical: 14, business: 10, engineering: 13, social: 6 },
-    { year: 2022, tech: 30, medical: 15, business: 12, engineering: 14, social: 7 },
-    { year: 2023, tech: 32, medical: 16, business: 14, engineering: 15, social: 8 },
-    { year: 2024, tech: 35, medical: 18, business: 16, engineering: 16, social: 9 },
-    { year: 2025, tech: 38, medical: 20, business: 18, engineering: 17, social: 10 },
-    { year: 2026, tech: 40, medical: 22, business: 20, engineering: 18, social: 10 },
+    {
+      year: 2019,
+      tech: 15,
+      medical: 10,
+      business: 8,
+      engineering: 12,
+      social: 5,
+    },
+    {
+      year: 2020,
+      tech: 18,
+      medical: 12,
+      business: 6,
+      engineering: 10,
+      social: 4,
+    },
+    {
+      year: 2021,
+      tech: 25,
+      medical: 14,
+      business: 10,
+      engineering: 13,
+      social: 6,
+    },
+    {
+      year: 2022,
+      tech: 30,
+      medical: 15,
+      business: 12,
+      engineering: 14,
+      social: 7,
+    },
+    {
+      year: 2023,
+      tech: 32,
+      medical: 16,
+      business: 14,
+      engineering: 15,
+      social: 8,
+    },
+    {
+      year: 2024,
+      tech: 35,
+      medical: 18,
+      business: 16,
+      engineering: 16,
+      social: 9,
+    },
+    {
+      year: 2025,
+      tech: 38,
+      medical: 20,
+      business: 18,
+      engineering: 17,
+      social: 10,
+    },
+    {
+      year: 2026,
+      tech: 40,
+      medical: 22,
+      business: 20,
+      engineering: 18,
+      social: 10,
+    },
   ];
 
   // Unemployement rate by sector
@@ -282,7 +374,10 @@ export class MarketTrendsService {
         acc[m.domain].count += 1;
         return acc;
       },
-      {} as Record<string, { domain: string; growthRate: number; count: number }>,
+      {} as Record<
+        string,
+        { domain: string; growthRate: number; count: number }
+      >,
     );
 
     return Object.values(domains)
@@ -315,7 +410,11 @@ export class MarketTrendsService {
     return Object.entries(skillCount)
       .sort(([, a], [, b]) => b - a)
       .slice(0, 15)
-      .map(([skill, count]) => ({ skill, count, domains: this.getSkillDomains(skill) }));
+      .map(([skill, count]) => ({
+        skill,
+        count,
+        domains: this.getSkillDomains(skill),
+      }));
   }
 
   /** Get all unique sectors/categories */
@@ -338,7 +437,10 @@ export class MarketTrendsService {
         acc[m.category].count += 1;
         return acc;
       },
-      {} as Record<string, { sector: string; totalSalary: number; count: number }>,
+      {} as Record<
+        string,
+        { sector: string; totalSalary: number; count: number }
+      >,
     );
 
     return Object.values(sectors).map((s) => ({

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { BAC_DOMAINS, BacType } from './bac-domain-mapping';
+import { BAC_DOMAINS, BacType, resolveBacDomainNames } from './bac-domain-mapping';
 
 export interface StudentProfile {
   bacType?: string;
@@ -45,9 +45,16 @@ export class ProfileFilterService {
     const allowedDomains = this.getAllowedDomainsForBac(bacType);
     if (!allowedDomains.length) return true;
 
-    // STRICT comparison only (NO substring / fuzzy match).
-    // This prevents blocking normal orientation questions due to overmatching.
-    return allowedDomains.includes(domainField);
+    // STRICT comparison first (handles canonical names like "Business / Management")
+    if (allowedDomains.includes(domainField)) return true;
+
+    // NORMALIZED comparison: map domain keys / interest strings to canonical BAC names.
+    // Handles the mismatch between domain representations:
+    //   "business" (interest) → "Business / Management" (canonical)
+    //   "BUSINESS" (domain key) → "Business / Management"
+    //   "tech" → "Frontend Development"
+    const bacNames = resolveBacDomainNames(domainField);
+    return bacNames.length > 0 && allowedDomains.includes(bacNames[0]);
   }
 
   /**

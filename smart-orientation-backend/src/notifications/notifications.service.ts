@@ -28,14 +28,12 @@ export class NotificationsService {
     const student = await this.prisma.student.findFirst({
       where: { userId },
     });
-    if (!student) return { count: 0 };
 
-    const count = await this.prisma.notification.count({
-      where: {
-        OR: [{ studentId: student.id }, { studentId: null }],
-        readAt: null,
-      },
-    });
+    const where = student
+      ? { OR: [{ studentId: student.id }, { studentId: null }], readAt: null }
+      : { studentId: null, readAt: null };
+
+    const count = await this.prisma.notification.count({ where });
     return { count };
   }
 
@@ -62,13 +60,13 @@ export class NotificationsService {
     const student = await this.prisma.student.findFirst({
       where: { userId },
     });
-    if (!student) return { count: 0 };
+
+    const where = student
+      ? { OR: [{ studentId: student.id }, { studentId: null }], readAt: null }
+      : { studentId: null, readAt: null };
 
     const result = await this.prisma.notification.updateMany({
-      where: {
-        OR: [{ studentId: student.id }, { studentId: null }],
-        readAt: null,
-      },
+      where,
       data: { readAt: new Date() },
     });
     return { count: result.count };
@@ -80,7 +78,13 @@ export class NotificationsService {
     title: string;
     message: string;
     priority?: 'LOW' | 'MEDIUM' | 'HIGH';
-    type?: 'GENERAL' | 'RECOMMENDATION' | 'REMINDER' | 'NEW_FILIERE' | 'MARKET_UPDATE' | 'JOB_ALERT';
+    type?:
+      | 'GENERAL'
+      | 'RECOMMENDATION'
+      | 'REMINDER'
+      | 'NEW_FILIERE'
+      | 'MARKET_UPDATE'
+      | 'JOB_ALERT';
     link?: string;
   }) {
     return this.prisma.notification.create({
@@ -100,7 +104,13 @@ export class NotificationsService {
     title: string;
     message: string;
     priority?: 'LOW' | 'MEDIUM' | 'HIGH';
-    type?: 'GENERAL' | 'RECOMMENDATION' | 'REMINDER' | 'NEW_FILIERE' | 'MARKET_UPDATE' | 'JOB_ALERT';
+    type?:
+      | 'GENERAL'
+      | 'RECOMMENDATION'
+      | 'REMINDER'
+      | 'NEW_FILIERE'
+      | 'MARKET_UPDATE'
+      | 'JOB_ALERT';
     link?: string;
   }) {
     return this.prisma.notification.create({
@@ -151,7 +161,11 @@ export class NotificationsService {
   //////////////////////////////
 
   /** Auto-generate recommendations notification for a student */
-  async notifyRecommendation(studentId: number, filiereCode: string, filiereName: string) {
+  async notifyRecommendation(
+    studentId: number,
+    filiereCode: string,
+    filiereName: string,
+  ) {
     return this.create({
       studentId,
       title: '🎯 Nouvelle Recommandation',
@@ -166,7 +180,7 @@ export class NotificationsService {
   async remindOrientationTest(studentId: number, studentName: string) {
     return this.create({
       studentId,
-      title: '⏰ Rappel : Test d\'Orientation',
+      title: "⏰ Rappel : Test d'Orientation",
       message: `${studentName}, n'oubliez pas de passer votre test d'orientation pour découvrir les filières qui vous correspondent.`,
       priority: 'MEDIUM',
       type: 'REMINDER',
@@ -197,7 +211,11 @@ export class NotificationsService {
   }
 
   /** Notify about market updates */
-  async notifyMarketUpdate(studentId: number | null, domain: string, demand: string) {
+  async notifyMarketUpdate(
+    studentId: number | null,
+    domain: string,
+    demand: string,
+  ) {
     const data = {
       studentId: studentId ?? undefined,
       title: '📈 Mise à Jour du Marché',
@@ -219,10 +237,14 @@ export class NotificationsService {
   }
 
   /** Notify about new job offer matching */
-  async notifyJobAlert(studentId: number, offerTitle: string, enterpriseName: string) {
+  async notifyJobAlert(
+    studentId: number,
+    offerTitle: string,
+    enterpriseName: string,
+  ) {
     return this.create({
       studentId,
-      title: '💼 Offre d\'Emploi Correspondante',
+      title: "💼 Offre d'Emploi Correspondante",
       message: `L'entreprise "${enterpriseName}" cherche un "${offerTitle}" - votre profil pourrait correspondre !`,
       priority: 'HIGH',
       type: 'JOB_ALERT',

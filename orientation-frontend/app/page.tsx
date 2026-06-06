@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import Link from "next/link"
 import { 
-  Sparkles, GraduationCap, Building2, TrendingUp, 
-  Shield, ArrowRight, BarChart3, Target, Users, User,
+  GraduationCap, Building2, TrendingUp, 
+  ArrowRight, BarChart3, Target, Users, User,
   CheckCircle, BookOpen, ChevronRight, Star, Globe,
-  Lightbulb, Rocket, Zap, Bot
+  Lightbulb, Rocket, Zap, Bot, Shield, Sparkles
 } from "lucide-react"
 import { Button } from "lib/components/ui/button"
 import { Card, CardContent } from "lib/components/ui/card"
@@ -32,12 +33,16 @@ export default function HomePage() {
       {/* ===== NAVBAR ===== */}
       <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? "bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl shadow-sm" : "bg-transparent"}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-16">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center">
-              <Sparkles className="h-4 w-4 text-white" />
-            </div>
-            <span className="font-bold text-lg text-slate-900 dark:text-white">{t("common.appName")}</span>
-          </div>
+          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+            <Image
+              src="/logo-oria.png"
+              alt="ORIA Logo"
+              width={140}
+              height={60}
+              priority
+              style={{ width: "auto", height: "60px" }}
+            />
+          </Link>
           <div className="flex items-center gap-4">
             <LanguageSwitcher compact />
             <Link href="/choose-role" className="text-sm text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
@@ -60,7 +65,7 @@ export default function HomePage() {
         
         <div className="relative max-w-5xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-sm font-medium mb-8 animate-[fadeIn_0.5s_ease-in-out]">
-            <Sparkles className="h-4 w-4" />
+            <Image src="/logo-oria.png" alt="ORIA" width={20} height={20} className="h-4 w-auto" />
             {t("home.smartPlatform")}
           </div>
 

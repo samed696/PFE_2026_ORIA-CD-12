@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Image from "next/image"
 import { Download } from "lucide-react"
 import { useTranslations } from "@/lib/i18n/context"
 
@@ -39,7 +40,14 @@ export default function PWAInstallPrompt() {
     <div className="fixed bottom-5 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-2xl border border-blue-100 bg-white/95 p-4 shadow-2xl backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-600 font-black text-white">SO</div>
+          <Image
+            src="/logo-oria.png"
+            alt="ORIA"
+            width={44}
+            height={22}
+            priority
+            style={{ width: "auto", height: "44px" }}
+          />
           <div className="min-w-0">
           <p className="font-semibold text-slate-900 dark:text-slate-100">{t("pwa.installTitle")}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">{t("pwa.installDesc")}</p>

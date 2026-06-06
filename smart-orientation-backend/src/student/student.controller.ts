@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Put } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Logger } from '@nestjs/common';
 import { StudentService } from './student.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Public } from '../common/decorators/public.decorator';
@@ -9,9 +9,10 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 @Controller('student')
 export class StudentController {
+  private readonly logger = new Logger(StudentController.name);
   constructor(
     private readonly studentService: StudentService,
-    private readonly filiereService: FiliereService, // 👈 زيد هذا
+    private readonly filiereService: FiliereService,
   ) {}
 
   /////////////////////////////
@@ -52,23 +53,33 @@ export class StudentController {
   @Public()
   @Post('calculate-fg-controle')
   calculateFGControle(@Body() body: any) {
-    const math = this.studentService.calculateControlSubject(
+    const math = this.studentService.finalGrade(
       body.mathMain,
       body.mathControl,
     );
 
-    const physics = this.studentService.calculateControlSubject(
+    const physics = this.studentService.finalGrade(
       body.physicsMain,
       body.physicsControl,
     );
 
-    const svt = this.studentService.calculateControlSubject(
+    const svt = this.studentService.finalGrade(
       body.svtMain,
       body.svtControl,
     );
 
-    const bacAverage = this.studentService.calculateControlAverage(
-      body.mgMain,
+    const french = this.studentService.finalGrade(
+      body.frenchMain,
+      body.frenchControl,
+    );
+
+    const english = this.studentService.finalGrade(
+      body.englishMain,
+      body.englishControl,
+    );
+
+    const bacAverage = this.studentService.finalGrade(
+      body.mgMain ?? body.bacAverage,
       body.mgControl,
     );
 
@@ -77,6 +88,8 @@ export class StudentController {
       math,
       physics,
       svt,
+      french,
+      english,
       bacAverage,
     });
 
@@ -94,7 +107,12 @@ export class StudentController {
   @Public()
   @Get('me/orientation')
   async orientation() {
-    return this.filiereService.findAll();
+    try {
+      return await this.filiereService.findAll();
+    } catch (error) {
+      this.logger.error('Failed to fetch filieres', error);
+      return [];
+    }
   }
 
   @Get('me')

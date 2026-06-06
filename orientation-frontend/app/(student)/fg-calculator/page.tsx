@@ -9,25 +9,25 @@ import { Label } from "@/lib/components/ui/label"
 import { API_BASE_URL } from "@/lib/api/config"
 import { useTranslations } from "@/lib/i18n/context"
 
-const bacSubjects:any = {
-
-math:["MG","Math","Physics","SVT","French","English"],
-svt:["MG","Math","Physics","SVT","French","English"],
-eco:["MG","Economy","Gestion","Math","HistoryGeo","French","English"],
-lettres:["MG","Arabic","Philosophy","HistoryGeo","French","English"],
-tech:["MG","Tech","Math","Physics","French","English"],
-info:["MG","Math","Algo","Physics","STI","French","English"],
-sport:["MG","BioSport","Sport","EP","Physics","Philosophy","French","English"]
-
+const bacSubjects: Record<string, string[]> = {
+  math: ["MG","Math","Physics","SVT","French","English"],
+  svt: ["MG","Math","Physics","SVT","French","English"],
+  eco: ["MG","Economy","Gestion","Math","HistoryGeo","French","English"],
+  lettres: ["MG","Arabic","Philosophy","HistoryGeo","French","English"],
+  tech: ["MG","Tech","Math","Physics","French","English"],
+  info: ["MG","Math","Algo","Physics","STI","French","English"],
+  sport: ["MG","BioSport","Sport","EP","Physics","Philosophy","French","English"]
 }
 
 export default function FGCalculator(){
 const t = useTranslations()
 
-const [bacType,setBacType] = useState("math")
-const [mode,setMode] = useState("principale")
-const [values,setValues] = useState<any>({})
-const [fg,setFG] = useState<number | null>(null)
+const [bacType, setBacType] = useState("math")
+const [mode, setMode] = useState("principale")
+const [values, setValues] = useState<Record<string, number>>({})
+const [fg, setFG] = useState<number | null>(null)
+const [calculating, setCalculating] = useState(false)
+const [calcError, setCalcError] = useState<string | null>(null)
 
 const router = useRouter()
 
@@ -51,98 +51,76 @@ setValues({
 //////////////////////////////////////////////////
 
 const calculate = async () => {
+  setCalcError(null)
+  setCalculating(true)
 
-  const token = localStorage.getItem("token")
+  try {
+    const token = localStorage.getItem("token")
+    const formattedBacType = bacType.toUpperCase()
 
-  const formattedBacType = bacType.toUpperCase()
+    const body: Record<string, string | number> = {
+      bacType: formattedBacType,
+      bacAverage: values["MG"] ?? 0
+    }
 
-//////////////////////////////////////////////////
-// 🔥 BUILD BODY DYNAMIC
-//////////////////////////////////////////////////
+    const subjectKeyMap: Record<string, string> = {
+      Math:"math", Physics:"physics", SVT:"svt", French:"french",
+      English:"english", Economy:"economy", Gestion:"gestion",
+      HistoryGeo:"historyGeo", Arabic:"arabic", Philosophy:"philosophy",
+      Tech:"tech", Algo:"algo", STI:"sti", BioSport:"bioSport",
+      Sport:"spSport", EP:"physEd"
+    }
 
-const body:any = {
-  bacType: formattedBacType,
-  bacAverage: values["MG"] ?? 0
-}
+    subjects.forEach((s: string) => {
+      const key = subjectKeyMap[s]
+      if (!key) return
+      if (mode === "controle") {
+        body[key+"Main"] = values[s] ?? 0
+        body[key+"Control"] = values[s+"_control"] ?? 0
+      } else {
+        body[key] = values[s] ?? 0
+      }
+    })
 
-// mapping
-const map:any = {
-  Math:"math",
-  Physics:"physics",
-  SVT:"svt",
-  French:"french",
-  English:"english",
-  Economy:"economy",
-  Gestion:"gestion",
-  HistoryGeo:"historyGeo",
-  Arabic:"arabic",
-  Philosophy:"philosophy",
-  Tech:"tech",
-  Algo:"algo",
-  STI:"sti",
-  BioSport:"bioSport",
-  Sport:"spSport",
-  EP:"physEd"
-}
+    if (mode === "controle") {
+      body["mgMain"] = values["MG"] ?? 0
+      body["mgControl"] = values["MG_control"] ?? 0
+    }
 
-// 🔥 loop subjects
-subjects.forEach((s:string)=>{
+    const endpoint = mode === "controle"
+      ? `${API_BASE_URL}/student/calculate-fg-controle`
+      : `${API_BASE_URL}/student/calculate-fg`
 
-const key = map[s]
+    const fgRes = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type":"application/json" },
+      body: JSON.stringify(body)
+    })
+    if (!fgRes.ok) throw new Error(`HTTP ${fgRes.status}`)
+    const fgData = await fgRes.json()
 
-if(!key) return
+    await fetch(`${API_BASE_URL}/student/update`, {
+      method: "PUT",
+      headers: {
+        "Content-Type":"application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ ...body, FG: fgData.FG })
+    })
 
-if(mode === "controle"){
-
-  body[key+"Main"] = values[s] ?? 0
-  body[key+"Control"] = values[s+"_control"] ?? 0
-
-}else{
-
-  body[key] = values[s] ?? 0
-
-}
-
-})
-
-//////////////////////////////////////////////////
-// 🔥 CALL API FG
-//////////////////////////////////////////////////
-
-const endpoint = mode === "controle"
-? `${API_BASE_URL}/student/calculate-fg-controle`
-: `${API_BASE_URL}/student/calculate-fg`
-
-const fgRes = await fetch(endpoint,{
-method:"POST",
-headers:{
-"Content-Type":"application/json"
-},
-body:JSON.stringify(body)
-  })
-
-  const fgData = await fgRes.json()
-
-  setFG(fgData.FG)
-
-//////////////////////////////////////////////////
-// 🔥 CREATE STUDENT
-//////////////////////////////////////////////////
-
-await fetch(`${API_BASE_URL}/student/update`,{
-  method:"PUT",
-  headers:{
-    "Content-Type":"application/json",
-    Authorization:`Bearer ${token}`
-  },
-  body:JSON.stringify({
-    ...body,
-    FG: fgData.FG
-  })
-})
-
-  localStorage.setItem("FG", fgData.FG)
-
+    setFG(fgData.FG)
+    const fgEmail = localStorage.getItem("email")
+    if (fgEmail) {
+      localStorage.setItem(`FG_${fgEmail}`, fgData.FG)
+    } else {
+      localStorage.setItem("FG", fgData.FG)
+    }
+  } catch (e) {
+    console.warn("[fg-calculator] calculation failed:", e)
+    setCalcError(t("errors.generic"))
+  } finally {
+    setCalculating(false)
+  }
 }
 
 //////////////////////////////////////////////////
@@ -208,7 +186,10 @@ await fetch(`${API_BASE_URL}/student/update`,{
          </div>
 
          <div className="space-y-4">
-           {subjects.map((s:any,i:number)=>(
+            {calcError && (
+              <p className="text-red-500 text-sm text-center">{calcError}</p>
+            )}
+            {subjects.map((s: string, i: number)=>(
 
              <div key={i} className="space-y-2">
 
@@ -235,12 +216,13 @@ await fetch(`${API_BASE_URL}/student/update`,{
            ))}
          </div>
 
-         <Button
-           onClick={calculate}
-           className="w-full rounded-2xl py-3 mt-4"
-         >
-           {t("fgCalculator.calculate")}
-         </Button>
+          <Button
+            onClick={calculate}
+            disabled={calculating}
+            className="w-full rounded-2xl py-3 mt-4"
+          >
+            {calculating ? t("common.loading") : t("fgCalculator.calculate")}
+          </Button>
 
          {fg !== null && (
 

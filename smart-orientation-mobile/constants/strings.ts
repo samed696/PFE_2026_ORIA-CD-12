@@ -1,0 +1,28 @@
+export const STRINGS = {
+  alert: {
+    profile: "Profil",
+    test: "Test",
+    testIncomplete: "Test incomplet",
+    report: "Rapport PDF",
+    notifications: "Notifications",
+    auth: "Authentification",
+    accountCreated: "Compte créé",
+  },
+  msg: {
+    profileSaved: "✅ Profil\nProfil enregistré avec succès.",
+    questionsNotLoaded: "Questions non chargées.",
+    reportUnavailable: "Aucun rapport disponible. Passe d'abord le test d'orientation.",
+    reportDownloaded: "📄 Téléchargé\nLe rapport a été téléchargé.",
+    reportDownloadFailed: "Téléchargement impossible.",
+    markNotifFailed: "Impossible de marquer cette notification.",
+    profileUpdateFailed: "Mise à jour impossible.",
+    testSubmitFailed: "Enregistrement impossible.",
+    serverUnreachable: "Impossible de contacter le serveur. Vérifie ta connexion.",
+    requestTimeout: "La requête a expiré. Vérifie ta connexion.",
+    genericError: "Une erreur est survenue.",
+    loadFailed: "Chargement impossible.",
+    authFailed: "Échec de connexion",
+    invalidEmail: "Adresse email invalide.",
+    passwordTooShort: "Email requis et mot de passe de 6 caractères minimum.",
+  },
+} as const;

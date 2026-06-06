@@ -98,6 +98,7 @@ export type QuestionType =
   | 'advice'
   | 'comparison'
   | 'roadmap'
+  | 'definition'
   | 'general';
 
 export type AiGenerateResult = {
@@ -108,7 +109,7 @@ export type AiGenerateResult = {
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
-  private readonly model = 'gemma';
+  private readonly model = 'qwen2.5:3b';
 
   constructor(
     private readonly ollamaConfig: OllamaConfigService,
@@ -243,19 +244,24 @@ export class AiService {
       );
     }
 
-    const lines = jobs.map((job) => {
+    const lines: string[] = [];
+    const header = language === 'ar' ? '💼 وظائف متاحة' : '💼 Métiers du domaine';
+    lines.push(header);
+
+    jobs.forEach((job) => {
       const description = this.shortText(
         job.description ||
           job.skills?.slice(0, 2).join(', ') ||
           'role lie au domaine',
-        9,
+        7,
       );
       const demand = this.formatDemand(job.demand);
+      const demandEmoji = demand === 'High' ? '📈' : demand === 'Low' ? '📉' : '📊';
       const unemployment = this.formatUnemployment(
         job.unemploymentRate,
         language,
       );
-      return `${job.title} -> ${description} | Demande: ${demand} | ${unemployment}`;
+      lines.push(`${demandEmoji} ${job.title} — ${description} | ${unemployment}`);
     });
 
     return this.withFollowUp(lines, followUp);
@@ -282,11 +288,20 @@ export class AiService {
       );
     }
 
-    const lines = programs.map((program) => {
+    const lines: string[] = [];
+    const header = language === 'ar' ? '🎓 برامج مناسبة' : '🎓 Programmes adaptés';
+    lines.push(header);
+
+    programs.forEach((program) => {
       const level = this.classifyProgram(score, program.lastScore);
-      const scoreText =
-        typeof program.lastScore === 'number' ? program.lastScore : 'N/A';
-      return `${program.name} @ ${program.institution} | Score: ${scoreText} | Risk: ${level}`;
+      const badge = level === 'Safe' ? '✅' : level === 'Medium' ? '⚡' : '🚀';
+      const compatLabel =
+        level === 'Safe'
+          ? language === 'ar' ? 'مناسب' : 'Accessible'
+          : level === 'Medium'
+            ? language === 'ar' ? 'ممكن' : 'Possible'
+            : language === 'ar' ? 'تحدي' : 'Exigeant';
+      lines.push(`${badge} ${program.name} @ ${program.institution} — ${compatLabel}`);
     });
 
     return this.withFollowUp(lines, followUp);
@@ -324,70 +339,42 @@ export class AiService {
     const score = studentData.score ?? ragData.score;
     const gap = best?.gap;
 
-    // 🧠 SMART SCORE ANALYSIS ENGINE
-    let scoreComment = '';
-    if (gap !== undefined) {
-      if (gap >= 15) {
-        scoreComment =
-          language === 'ar'
-            ? `${best.program.name} في ISI Ariana تبدو مناسبة ليك خاطر آخر score قريب ليك برشة. فرصتك باهية جديا ✅`
-            : `${this.formatProgramName(best)} est parfait pour ton score, chances excellentes ✅`;
-      } else if (gap >= 5) {
-        scoreComment =
-          language === 'ar'
-            ? `${best.program.name} منطقي جدا، السكور متاعك قريب جدا من آخر سنة. فرصتك كويسة ✅`
-            : `${this.formatProgramName(best)} est très logique, ton score est proche ✅`;
-      } else if (gap >= -3) {
-        scoreComment =
-          language === 'ar'
-            ? `${best.program.name} ممكن، يلزم تكون عندك plan B شوية. السكور تقريب 🟡`
-            : `${this.formatProgramName(best)} est possible mais garde un plan B 🟡`;
-      } else {
-        scoreComment =
-          language === 'ar'
-            ? `${best.program.name} صعب شوية، لكن تقدر تطمح فيه إن كنت تحب التحدي 🚀`
-            : `${this.formatProgramName(best)} est ambitieux mais possible 🚀`;
-      }
+    // 🎯 COMPATIBILITY LABEL
+    let compatLabel: string;
+    let advice: string;
+    if (gap === undefined) {
+      compatLabel = language === 'ar' ? '⚡ مناسب' : '⚡ Possible';
+      advice = language === 'ar' ? 'قارن الخيارات المتاحة' : 'Compare les options disponibles';
+    } else if (gap >= 10) {
+      compatLabel = language === 'ar' ? '✅ اختيار ممتاز' : '✅ Parfait pour ton profil';
+      advice = language === 'ar' ? 'هذا الخيار يناسب ملفك تمامًا' : 'Ce choix correspond parfaitement à ton profil';
+    } else if (gap >= -3) {
+      compatLabel = language === 'ar' ? '⚡ خيار جيد' : '⚡ Bon plan';
+      advice = language === 'ar' ? 'احتفظ بخطة بديلة' : 'Garde une option de secours';
+    } else {
+      compatLabel = language === 'ar' ? '🚀 يتطلب تحديًا' : '🚀 Ambitieux mais possible';
+      advice = language === 'ar' ? 'يمكنك الوصول إليه بالاجتهاد' : 'Accessible avec de la détermination';
     }
 
-    // 🧠 DYNAMIC NATURAL VARIATION ENGINE - NO TEMPLATES
     const lines: string[] = [];
 
-    const random = Math.random();
+    const header = language === 'ar' ? '🎓 توصياتي لك' : '🎓 Recommandations';
+    lines.push(header);
 
-    if (language === 'ar') {
-      if (random < 0.2) lines.push(`بصراحة...`);
-      else if (random < 0.4) lines.push(`في حالتك مع السكور ${score}:`);
-      else if (random < 0.6) lines.push(`لو كنت بلاصتك:`);
-      else if (random < 0.8) lines.push(`مع السكور متاعك،:`);
-      else lines.push(`الوضع حاليا:`);
-
-      lines.push(scoreComment);
-
-      if (backup && Math.random() > 0.4) {
-        lines.push(`${backup.program.name} باقي موجود ك Plan B ⚡`);
-      }
-
-      if (risky && Math.random() > 0.7) {
-        lines.push(`${risky.program.name} أقوى أما أصعب شوية 🚀`);
-      }
-    } else {
-      if (random < 0.2) lines.push(`Honnêtement...`);
-      else if (random < 0.4) lines.push(`Avec ton score ${score}:`);
-      else if (random < 0.6) lines.push(`Si j'étais toi:`);
-      else if (random < 0.8) lines.push(`Dans ton cas:`);
-      else lines.push(`Actuellement:`);
-
-      lines.push(scoreComment);
-
-      if (backup && Math.random() > 0.4) {
-        lines.push(`${this.formatProgramName(backup)} reste un bon plan B ⚡`);
-      }
-
-      if (risky && Math.random() > 0.7) {
-        lines.push(`${this.formatProgramName(risky)} est plus ambitieux 🚀`);
-      }
+    if (best) {
+      const bestName = language === 'ar' ? best.program.name : this.formatProgramName(best);
+      lines.push(`❶ ${this.shortText(bestName, 6)} — ${compatLabel}`);
     }
+
+    if (backup) {
+      const backupName = language === 'ar' ? backup.program.name : this.formatProgramName(backup);
+      lines.push(`❷ ${this.shortText(backupName, 6)} — ⚡ ${language === 'ar' ? 'خطة بديلة' : 'Plan B'}`);
+    } else if (risky) {
+      const riskyName = language === 'ar' ? risky.program.name : this.formatProgramName(risky);
+      lines.push(`❷ ${this.shortText(riskyName, 6)} — 🚀 ${language === 'ar' ? 'تحدٍ' : 'Challenge'}`);
+    }
+
+    lines.push(`🎯 ${language === 'ar' ? 'نصيحتي' : 'Conseil'} : ${advice}`);
 
     return this.withFollowUp(lines, followUp);
   }
@@ -401,12 +388,14 @@ export class AiService {
     const decisions = this.rankPrograms(ragData, studentData).slice(0, 3);
     if (decisions.length >= 2) {
       const [first, second] = decisions;
-      const firstName = this.shortProgramLabel(first.program.name);
-      const secondName = this.shortProgramLabel(second.program.name);
+      const firstName = this.shortText(first.program.name, 6);
+      const secondName = this.shortText(second.program.name, 6);
+      const firstBadge = first.level === 'Safe' ? '✅' : first.level === 'Medium' ? '⚡' : '🚀';
+      const secondBadge = second.level === 'Safe' ? '✅' : second.level === 'Medium' ? '⚡' : '🚀';
       const line =
         language === 'ar'
-          ? `${firstName} ${this.levelMeaning(first.level, 'ar')}, ${secondName} ${this.levelMeaning(second.level, 'ar')}.`
-          : `${firstName}: ${this.levelMeaning(first.level, 'fr')}; ${secondName}: ${this.levelMeaning(second.level, 'fr')}.`;
+          ? `📊 ${firstName} ${firstBadge} — ${secondName} ${secondBadge}`
+          : `📊 ${firstName} ${firstBadge} vs ${secondName} ${secondBadge}`;
       return this.withFollowUp([line], followUp);
     }
 
@@ -451,19 +440,17 @@ export class AiService {
 
     const lines: string[] = [];
 
-    if (language === 'ar') {
-      if (skills.length) lines.push(`1. تبدأ بـ: ${skills.join(', ')}`);
-      lines.push(`2. الخطوة الجاية: ${this.roadmapNextStep(domain, language)}`);
-      lines.push(`3. بعدين تعمل: ${this.roadmapProof(domain, language)}`);
-      lines.push(`تستغرق حوالي 3-6 أشهر للبداية.`);
-    } else {
-      if (skills.length) lines.push(`1. Commence par: ${skills.join(', ')}`);
-      lines.push(
-        `2. Prochaine étape: ${this.roadmapNextStep(domain, language)}`,
-      );
-      lines.push(`3. Ensuite fais: ${this.roadmapProof(domain, language)}`);
-      lines.push(`Cela prend environ 3-6 mois pour commencer.`);
+    const header = language === 'ar' ? '🛣️ طريقك' : '🛣️ Ta feuille de route';
+    lines.push(header);
+
+    if (skills.length) {
+      const label = language === 'ar' ? '1️⃣ ابدأ بـ' : '1️⃣ Commence par';
+      lines.push(`${label} : ${skills.join(', ')}`);
     }
+    const nextLabel = language === 'ar' ? '2️⃣ الخطوة التالية' : '2️⃣ Prochaine étape';
+    lines.push(`${nextLabel} : ${this.roadmapNextStep(domain, language)}`);
+    const proofLabel = language === 'ar' ? '3️⃣ ثم' : '3️⃣ Ensuite';
+    lines.push(`${proofLabel} : ${this.roadmapProof(domain, language)}`);
 
     return this.withFollowUp(lines, followUp);
   }
@@ -655,6 +642,7 @@ export class AiService {
       'Answer only the user question. Never invent jobs, programs, scores, demand, or unemployment.',
       'Keep max 5 lines, max 3 items, no generic intro, exactly one short follow-up.',
       'Do not use canned intros, generic program labels, or broad career filler.',
+      'Use emojis (🎓 ✅ ⚡ 🚀 🎯 💼 📊). Format each program/job compactly with emoji prefix. Never display raw scores or technical metadata.',
       `Student: bac=${studentData.bacType || 'unknown'}, score=${studentData.score ?? 'unknown'}, interest=${studentData.interest || 'unknown'}, memory=${memory}.`,
     ].join('\n');
   }
@@ -1240,24 +1228,15 @@ export class AiService {
   }
 
   private enforceResponseShape(text: string, input: AiGenerateInput): string {
-    const question =
-      input.followUpQuestion ||
-      this.getFollowUpQuestion(
-        undefined,
-        input.language || 'fr',
-        input.questionType || 'general',
-        input.message,
-      );
     const lines = (text || '')
       .split('\n')
       .map((line) => this.removeForbiddenText(line.trim()))
       .filter(Boolean)
-      .filter((line) => !/[?؟]\s*$/.test(line))
       .filter((line) =>
         this.isAllowedForType(line, input.questionType || 'general'),
       )
-      .map((line) => this.shortText(line, 18))
-      .slice(0, 4);
+      .map((line) => this.shortText(line, 30))
+      .slice(0, 6);
 
     const body = lines.length
       ? lines
@@ -1266,6 +1245,17 @@ export class AiService {
             ? 'Nnajm naawnek ken b data mouath9a.'
             : 'Je peux aider avec les donnees verifiees.',
         ];
+
+    if (input.questionType === 'general') return body.join('\n');
+
+    const question =
+      input.followUpQuestion ||
+      this.getFollowUpQuestion(
+        undefined,
+        input.language || 'fr',
+        input.questionType || 'general',
+        input.message,
+      );
 
     return this.withFollowUp(body, question);
   }
@@ -1309,7 +1299,7 @@ export class AiService {
       .filter(Boolean)
       .slice(0, 4);
 
-    return [...body, followUp].slice(0, 5).join('\n');
+    return [...body, followUp].slice(0, 7).join('\n');
   }
 
   private shortText(value: string, maxWords: number): string {
@@ -1365,19 +1355,22 @@ export class AiService {
     const config = this.ollamaConfig.getConfig();
 
     try {
+      const baseUrl = config.url.replace(/\/+$/, '');
       const response = await axios.post(
-        config.url,
+        `${baseUrl}/api/generate`,
         {
           model: this.model,
           prompt,
           stream: false,
+          keep_alive: '10m',
           options: {
-            temperature: Math.min(config.temperature ?? 0, 0.2),
+            temperature: Math.min(config.temperature ?? 0.3, 0.5),
             num_predict: Math.min(
               Math.max(config.num_predict ?? 180, 120),
               220,
             ),
             top_p: 0.7,
+            num_ctx: 4096,
           },
         },
         { timeout: config.timeout },
@@ -1410,8 +1403,8 @@ export class AiService {
     const language = input.language || 'fr';
     const languageInstruction =
       language === 'ar'
-        ? 'Reply in Tunisian-friendly Arabic/translit. Keep real context only.'
-        : 'Reponds en francais clair et tunisien-friendly.';
+        ? 'Reply in Tunisian-friendly Arabic/translit using emojis. Keep real context only.'
+        : 'Reponds en francais clair et tunisien-friendly avec des emojis.';
     const safetyInstruction = this.safetyRules.getPromptRules(
       'general',
       language,

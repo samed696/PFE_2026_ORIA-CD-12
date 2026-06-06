@@ -8,8 +8,18 @@ import { Button } from "@/lib/components/ui/button"
 import { Label } from "@/lib/components/ui/label"
 import { Select } from "@/lib/components/ui/select"
 import { API_BASE_URL } from "@/lib/api/config"
+import { useTranslations } from "@/lib/i18n/context"
+
+function safeEval(expression: string): number {
+  const sanitized = expression.replace(/\s+/g, '')
+  if (!/^[\d+\-*/.()eE]+$/i.test(sanitized)) {
+    throw new Error("Invalid expression")
+  }
+  return Function('"use strict";return ' + sanitized)()
+}
 
 function TCalculatorContent(){
+  const t = useTranslations()
   const [userScore, setUserScore] = useState<number | null>(null)
   const [acceptanceProbability, setAcceptanceProbability] = useState<number | null>(null)
   const [probabilityColor, setProbabilityColor] = useState<string>("gray")
@@ -29,6 +39,8 @@ function TCalculatorContent(){
 
   const [aiRecommendation, setAiRecommendation] = useState<string>("")
   const [aiLoading, setAiLoading] = useState<boolean>(false)
+  const [pageLoading, setPageLoading] = useState(true)
+  const [pageError, setPageError] = useState<string | null>(null)
 
   //////////////////////////////////////////////////
   // 🔥 extract subjects from formula
@@ -75,31 +87,39 @@ function TCalculatorContent(){
   // 🔥 fetch filiere
   //////////////////////////////////////////////////
   useEffect(()=>{
-    // جلب بيانات الطالب ونوع الباك
     const token = localStorage.getItem("token")
-    fetch(`${API_BASE_URL}/student/me`, {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    })
-    .then(res => res.json())
-    .then(data => {
-      setStudent(data)
-    })
+    setPageLoading(true)
 
-    if(!filiereId) return
+    Promise.all([
+      fetch(`${API_BASE_URL}/student/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+      .then(res => res.json())
+      .then(data => {
+        setStudent(data)
+      }).catch((err) => {
+        console.error("[TCalculator] Failed to fetch student:", err)
+      }),
 
-    fetch(`${API_BASE_URL}/filiere/${filiereId}`)
-    .then(res => res.json())
-    .then(data => {
-      setFiliere(data)
-      setFormula(data.formula)
-    })
-
+      filiereId ? fetch(`${API_BASE_URL}/filiere/${filiereId}`)
+        .then(res => res.json())
+        .then(data => {
+          setFiliere(data)
+          setFormula(data.formula)
+        }).catch((err) => {
+          console.error("[TCalculator] Failed to fetch filiere:", err)
+          setPageError("Failed to load program data")
+        }) : Promise.resolve()
+    ]).finally(() => setPageLoading(false))
   },[filiereId])
 
   useEffect(() => {
-    const saved = localStorage.getItem("aiRecommendation")
+    const email = localStorage.getItem('email');
+    const recKey = email ? `aiRecommendation_${email}` : null;
+    if (!recKey) return;
+    const saved = localStorage.getItem(recKey)
     if (saved) {
       setAiRecommendation(saved)
     }
@@ -143,7 +163,7 @@ function TCalculatorContent(){
     })
 
     try {
-      const result = Function(`"use strict"; return (${expression})`)()
+      const result = safeEval(expression)
       if (typeof result !== 'number' || Number.isNaN(result)) return null
 
       let score = result
@@ -176,31 +196,36 @@ function TCalculatorContent(){
     if (!filiere || tScore === null) return
 
     const lastScore = getLastScoreValue()
-    if (lastScore === null) return
 
     let probability = 10
     let color = "red"
 
-    if (tScore >= lastScore + 10) {
-      probability = 90
-      color = "green"
-    } else if (tScore >= lastScore) {
-      probability = 70
-      color = "yellow"
-    } else if (tScore >= lastScore - 5) {
-      probability = 40
-      color = "orange"
+    if (lastScore !== null) {
+      if (tScore >= lastScore + 10) {
+        probability = 90
+        color = "green"
+      } else if (tScore >= lastScore) {
+        probability = 70
+        color = "yellow"
+      } else if (tScore >= lastScore - 5) {
+        probability = 40
+        color = "orange"
+      }
     }
 
-    setAcceptanceProbability(probability)
+    setAcceptanceProbability(lastScore !== null ? probability : null)
     setProbabilityColor(color)
 
-    // ✅ Save comparison data to localStorage for Dashboard
-    localStorage.setItem("comparisonData", JSON.stringify({
+    // Save comparison data to localStorage for Dashboard
+    const email = localStorage.getItem('email');
+    const compKey = email ? `comparisonData_${email}` : 'comparisonData_anonymous';
+    localStorage.setItem(compKey, JSON.stringify({
       tScore,
       lastScore,
-      probability,
-      filiereName: filiere.program
+      probability: lastScore !== null ? probability : null,
+      filiereName: filiere.program,
+      bacType: student?.bacType || null,
+      date: new Date().toISOString()
     }))
   }
 
@@ -228,7 +253,9 @@ function TCalculatorContent(){
 
       if (data.result) {
         setAiRecommendation(data.result)
-        localStorage.setItem("aiRecommendation", data.result)
+        const email = localStorage.getItem('email');
+        const recKey = email ? `aiRecommendation_${email}` : null;
+        if (recKey) localStorage.setItem(recKey, data.result)
       } else {
         setAiRecommendation("Error: " + (data.error || "Unknown error"))
       }
@@ -242,14 +269,38 @@ function TCalculatorContent(){
   //////////////////////////////////////////////////
   // UI
   //////////////////////////////////////////////////
+
+  if (pageLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-white dark:from-slate-950 dark:via-slate-900 flex items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full" />
+      </div>
+    )
+  }
+
+  if (pageError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-white dark:from-slate-950 dark:via-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 dark:text-red-400 mb-4">{pageError}</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors">
+            {t("common.retry")}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
    return(
 
    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-white dark:from-slate-950 dark:via-slate-900">
      <div className="mx-auto max-w-4xl px-4 py-10">
-       <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-6">T Score Calculator</h1>
+        <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-6">{t("nav.tScore")}</h1>
 
        {!filiere ? (
-         <p className="text-slate-600 dark:text-slate-400">Loading...</p>
+         <div className="flex items-center justify-center py-20">
+           <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full" />
+         </div>
        ) : (
          <>
            <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95 mb-6">
@@ -260,8 +311,8 @@ function TCalculatorContent(){
                </p>
 
                {/* 🎯 الفورميل */}
-               <div>
-                 <Label className="text-sm text-slate-500 dark:text-slate-400">Formula</Label>
+                <div>
+                  <Label className="text-sm text-slate-500 dark:text-slate-400">{t("tScore.formula")}</Label>
                  <p className="text-lg font-medium text-slate-900 dark:text-slate-100 mt-1">{formula}</p>
                </div>
 
@@ -307,20 +358,20 @@ function TCalculatorContent(){
                      sameGov: e.target.checked
                    })}
                  />
-                 <Label className="text-slate-700 dark:text-slate-300">نفس الولاية (+7%)</Label>
+                  <Label className="text-slate-700 dark:text-slate-300">{t("tScore.sameGov")}</Label>
                </div>
 
                <Button
                  onClick={calculate}
                  className="w-full rounded-lg bg-blue-500 py-3 text-white transition hover:bg-blue-600 mt-4"
                >
-                 Calculate T Score
-               </Button>
+                  {t("tScore.calculate")}
+                </Button>
 
                {/* RESULT */}
                {typeof T === "number" && (
                  <div className="mt-8 rounded-2xl border border-blue-200 bg-blue-50 p-6 dark:border-blue-900 dark:bg-blue-950/50">
-                   <p className="text-sm text-blue-600 dark:text-blue-400">Your T Score</p>
+                    <p className="text-sm text-blue-600 dark:text-blue-400">{t("tScore.yourTScore")}</p>
                    <p className="text-4xl font-bold text-blue-700 dark:text-blue-300 mt-2">
                      {T.toFixed(2)}
                    </p>
@@ -332,20 +383,20 @@ function TCalculatorContent(){
            {/* Comparison Section */}
            <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95">
              <CardContent className="p-6">
-               <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4">Comparison</h2>
+                <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4">{t("tScore.comparison")}</h2>
 
                {T !== null && (
                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                    <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95">
                      <CardContent className="p-4 text-center">
-                       <h3 className="text-sm text-slate-500 dark:text-slate-400">Your Calculated T Score</h3>
+                        <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("tScore.yourCalculatedTScore")}</h3>
                        <p className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">{T.toFixed(2)}</p>
                      </CardContent>
                    </Card>
 
                 <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95">
                   <CardContent className="p-4 text-center">
-                    <h3 className="text-sm text-slate-500 dark:text-slate-400">Filiere Last Year Score</h3>
+                     <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("tScore.lastYearScore")}</h3>
                     <p className={`text-xl font-bold ${probabilityColor}-600 dark:${probabilityColor}-400 mt-1`}>
                       {getLastScoreValue() !== null ? getLastScoreValue().toFixed(2) : "N/A"}
                     </p>
@@ -354,7 +405,7 @@ function TCalculatorContent(){
 
                    <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95">
                      <CardContent className="p-4 text-center">
-                       <h3 className="text-sm text-slate-500 dark:text-slate-400">Acceptance Probability</h3>
+                        <h3 className="text-sm text-slate-500 dark:text-slate-400">{t("tScore.acceptanceProbability")}</h3>
                        <p className={`text-xl font-bold ${probabilityColor}-600 dark:${probabilityColor}-400 mt-1`}>
                          {acceptanceProbability !== null ? `${acceptanceProbability}%` : "-"}
                        </p>
@@ -368,14 +419,14 @@ function TCalculatorContent(){
            {/* AI Recommendation Section */}
            <Card className="rounded-[2rem] border border-slate-200/80 bg-white/95 shadow-xl transition-all duration-200 hover:shadow-2xl dark:border-slate-800 dark:bg-slate-900/95">
              <CardContent className="p-6">
-               <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4">AI Recommendation</h2>
+                <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4">{t("tScore.aiRecommendation")}</h2>
 
                <Button
                  onClick={askAI}
                  disabled={aiLoading || !T}
                  className="h-11 w-full rounded-xl mb-4"
                >
-                 {aiLoading ? "Loading..." : "Ask AI"}
+                  {aiLoading ? t("common.loading") : t("tScore.askAI")}
                </Button>
 
                {aiRecommendation && (

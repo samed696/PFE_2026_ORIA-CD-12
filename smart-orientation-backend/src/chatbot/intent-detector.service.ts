@@ -7,6 +7,8 @@ export type AdvisorIntent =
   | 'ask_comparison' // ولا, vs, مقارنة, خير بين
   | 'ask_roadmap' // كيفاش نبدأ, roadmap, تعلم
   | 'ask_salary' // قداش نخلص, salaire, نجم نخلص
+  | 'ask_requirements' // شروط, conditions, prérequis
+  | 'ask_definition' // شنية X, ما هو X, Explain X, عرفلي X
   | 'rejection' // ما نحبش X
   | 'greeting' // سلام, bonjour
   | 'general';
@@ -31,7 +33,7 @@ export class IntentDetectorService {
     //    (e.g. "salem n7eb domaine..." must not be swallowed as greeting)
     // ============================================================
     const greetingLead =
-      /^(salut|bonjour|hello|hi|hey|صباح|مساء|سلام|salem|سلام\s+عليكم|بienvenue|اهلا|أهلا)\b/i;
+      /^(salut\b|bonjour\b|hello\b|hi\b|hey\b|صباح|مساء|سلام|salem\b|سلام\s+عليكم|بienvenue\b|اهلا|أهلا)/i;
     if (greetingLead.test(normalized)) {
       const afterHello = normalized
         .replace(greetingLead, '')
@@ -40,6 +42,14 @@ export class IntentDetectorService {
       if (!afterHello || afterHello.length < 6) {
         return 'greeting';
       }
+    }
+
+    // ============================================================
+    // 2.5. DEFINITION/EXPLANATION — شنية X, ما هو X, Explain X
+    //      MUST be EARLY to prevent "الذكاء الاصطناعي" from matching programs
+    // ============================================================
+    if (this.isDefinitionQuestion(normalized)) {
+      return 'ask_definition';
     }
 
     // ============================================================
@@ -78,7 +88,23 @@ export class IntentDetectorService {
     }
 
     // ============================================================
-    // 5. JOB / CAREER QUESTIONS (BEFORE skills)
+    // 5. REQUIREMENTS / ADMISSION CONDITIONS
+    //    شروط, prérequis, conditions admission, هل نجم, ماذا يحتاج
+    // ============================================================
+    if (this.isRequirementsQuestion(normalized)) {
+      return 'ask_requirements';
+    }
+
+    // ============================================================
+    // 6. ROADMAP QUESTIONS (BEFORE jobs - "مسار مهني" should match roadmap)
+    //    كيفاش نبدأ, roadmap cyber, تعلم web step by step
+    // ============================================================
+    if (this.isRoadmapQuestion(normalized)) {
+      return 'ask_roadmap';
+    }
+
+    // ============================================================
+    // 7. JOB / CAREER QUESTIONS (AFTER roadmap)
     //    carrière, débouchés, métiers, opportunités, travail
     //    شنوّا خدمة cyber, فرص العمل في الصحة
     // ============================================================
@@ -87,7 +113,7 @@ export class IntentDetectorService {
     }
 
     // ============================================================
-    // 6. SKILLS QUESTIONS
+    // 8. SKILLS QUESTIONS
     //    skills, لازم نتعلم, frontend, backend, technologies
     // ============================================================
     if (this.isSkillsQuestion(normalized)) {
@@ -95,15 +121,7 @@ export class IntentDetectorService {
     }
 
     // ============================================================
-    // 7. ROADMAP QUESTIONS
-    //    كيفاش نبدأ, roadmap cyber, تعلم web step by step
-    // ============================================================
-    if (this.isRoadmapQuestion(normalized)) {
-      return 'ask_roadmap';
-    }
-
-    // ============================================================
-    // 8. PROGRAM QUESTIONS (default orientation)
+    // 9. PROGRAM QUESTIONS (default orientation)
     //    أي تخصص إعلامية, شنوّا نقرا في santé, أي fac مع معدلي
     // ============================================================
     if (this.isProgramQuestion(normalized)) {
@@ -111,7 +129,16 @@ export class IntentDetectorService {
     }
 
     if (
-      /\b(score|moyenne|fg)\b.*\b(chnowa|najem|faire|choisir|orientation|programme|filiere)\b/i.test(
+      /\b(score|moyenne|fg|moy)\b.*\b(chnowa|najem|njm|faire|choisir|orientation|programme|filiere)\b/i.test(
+        normalized,
+      )
+    ) {
+      return 'ask_programs';
+    }
+
+    // Score-based inquiry without domain keywords
+    if (
+      /(chnowa|شنو|اشنو|شنوا|اقترح|تنصحني|najem|njm|قداش|قادر)\b.*\b(باك|bac|moyenne|score|\d{2}[.,]?\d{0,2})/i.test(
         normalized,
       )
     ) {
@@ -119,7 +146,7 @@ export class IntentDetectorService {
     }
 
     // ============================================================
-    // 9. DEFAULT — general
+    // 10. DEFAULT — general
     // ============================================================
     return 'general';
   }
@@ -130,6 +157,74 @@ export class IntentDetectorService {
 
   private hasAnyWord(text: string, words: string[]): boolean {
     return words.some((w) => text.includes(w));
+  }
+
+  /**
+   * Detect definition/explanation questions:
+   * - شنية X (what is X in Tunisian Arabic)
+   * - ما هو X, شنو X (what is X in Standard Arabic)
+   * - Explain X, What is X, Define X
+   * - عرفلي X (explain X to me)
+   * - Describe X, Tell me about X
+   * IMPORTANT: Must NOT match programs/jobs questions like "أي تخصص"
+   */
+  private isDefinitionQuestion(text: string): boolean {
+    // Pattern 1: شنية X, اشنية X (Tunisian dialect - What is X)
+    if (/^(شنية|اشنية|شنيه|شنيا)\s+/i.test(text)) return true;
+
+    // Pattern 2: ما هو X, شنو X, اشنو X (Standard Arabic - What is X)
+    if (/^(ما\s+هو|شنو|اشنو|شنوا|ما\s+هي)\s+/i.test(text)) return true;
+
+    // Pattern 3: English - Explain X, Define X, What is X, Tell me about X
+    const explanationWords = [
+      'explain ',
+      'what is ',
+      'what are ',
+      'define ',
+      'describe ',
+      'tell me about ',
+      'definition of ',
+      'difference between ',
+    ];
+    if (explanationWords.some((w) => text.startsWith(w))) return true;
+
+    // Pattern 4: French - Expliquer X, Qu'est-ce que X, Définir X
+    const frenchExplanations = [
+      "c'est quoi ",
+      "c'est quoi ",
+      "qu'est-ce que ",
+      'expliquer ',
+      'explique ',
+      'définir ',
+      'definir ',
+      'décrire ',
+      'decrire ',
+      'différence entre ',
+      'difference entre ',
+      'parle-moi de ',
+      'parle moi de ',
+      'dis-moi ce que ',
+    ];
+    if (frenchExplanations.some((w) => text.startsWith(w))) return true;
+
+    // Pattern 5: عرفلي X, شرحلي X (explain to me - Tunisian/Standard)
+    if (/(عرفلي|شرحلي|شرح|عرفني|شرحني)\s+/i.test(text)) return true;
+
+    // Pattern 6: In mid-sentence with explicit markers
+    // "أخبرني عن الذكاء الاصطناعي" (tell me about AI)
+    if (
+      /(أخبرني\s+عن|اخبرني\s+عن|حدثني\s+عن|ارجع\s+لي|تعريف\s+لـ|تعريف\s+ل)\s+/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // Pattern 7: Standalone domain name without action words
+    // Should NOT be a definition (e.g., just "AI" or "Machine Learning")
+    // This is NOT a definition question - just a mention
+    // So we don't match pure domain names
+
+    return false;
   }
 
   /**
@@ -153,12 +248,93 @@ export class IntentDetectorService {
     if (comparisonWords.some((w) => text.includes(w))) return true;
 
     // ولا / ou / أو / wala pattern: "X ولا Y", "X ou Y", "X أو Y"
-    const twoItemSeparator = /(.+\s+(ولا|ou|أو|او|wala|walou|or|vs)\s+.+)/i;
+    const twoItemSeparator =
+      /(.+[^\w\s]\s*|\b)(ولا|ou|أو|او|wala|walou|or|vs)(\s+.+)/i;
     if (twoItemSeparator.test(text)) return true;
 
     // خير بين / أفضل بين
     if (
-      /(خير\s+بين|أفضل\s+بين|افضل\s+بين|a7sen\s+bin|ahsen\s+bin|meilleur\s+entre)/i.test(
+      /(خير\s+بين|أفضل\s+بين|افضل\s+بين|a[d7]sen\s+bin|ahsen\s+bin|meilleur\s+entre)/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "X ولا Y" Tunisian: أي meilleur, شنو الأحسن, منيح, mnih
+    if (
+      /(أي[هم]ما|شنو[هم]ما|ليهو|اللي)\s+(أحسن|احسن|افضل|أفضل|منيح|mnih|a7sen|ahsen)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "difference between X and Y"
+    if (/\b(différence|difference|فرق|الفرق)\s+(entre|بين|بينات)\b/i.test(text))
+      return true;
+
+    // "better: X or Y"
+    if (/\b(better|meilleur|أفضل|احسن)\s*[:].*\b(or|ou|ولا|أو)\b/i.test(text))
+      return true;
+
+    return false;
+  }
+
+  /**
+   * Detect requirements/admission condition questions:
+   * شروط, prérequis, conditions, admission requirements, هل نجم
+   * شنو يحتاج, what certificate, quel diplôme nécessaire
+   */
+  private isRequirementsQuestion(text: string): boolean {
+    const reqKeywords = [
+      // Arabic
+      'شروط',
+      'شرط',
+      'مطلوب',
+      'المطلوب',
+      'اللازم',
+      'ضروري',
+      'necessary',
+      'obligatoire',
+      'obligation',
+      // French
+      'prérequis',
+      'prerequis',
+      'pré-requis',
+      'condition',
+      'conditions',
+      "condition d'admission",
+      "condition d'admission",
+      'requis',
+      // Tunisian: هل نجم, هل نستحق
+      'نحتاج',
+      'يلزم',
+      'يلزمني',
+      'يشترط',
+      'تتطلب',
+      // English
+      'requirement',
+      'requirements',
+      'admission requirement',
+      'what do i need',
+      'what it takes',
+    ];
+    if (reqKeywords.some((w) => text.includes(w))) return true;
+
+    // "هل نجم" + program
+    if (
+      /\b(هل\s+)?(ن[ج‍]?م|najem|njm|najam|najm)\b.*\b(ندخل|نقرا|دخول|دخلة)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "ماذا يحتاج" / "شنو يحتاج"
+    if (/شنو[ّاا]?\s+(يحتاج|تحتاج|necessaire|يلزم)/i.test(text)) return true;
+    if (/ماذا\s+(يحتاج|تحتاج|يلزم)/i.test(text)) return true;
+
+    // quel diplome, quel niveau
+    if (
+      /\b(quel|quelle)\s+(dipl[oô]me|niveau|bac|formation)\s+(est|faut|necessaire|obligatoire)\b/i.test(
         text,
       )
     )
@@ -247,7 +423,27 @@ export class IntentDetectorService {
 
     // Specific job title mention: "data scientist chnowa yaamel", "cybersecurity شنو"
     if (
-      /(data\s+scientist|cyber|cybersécurité|développeur|developpeur|web\s+developer|fullstack|data\s+analyst|data\s+engineer|devops)\s*(c[']est|هو|hiya|شنو|شنوا|اشنو)/i.test(
+      /(data\s+scientist|cyber|cybersécurité|cybersecurity|développeur|developpeur|dev|web\s+developer|fullstack|data\s+analyst|data\s+engineer|devops|administrateur réseau|admin réseau|network admin|ingénieur|ingenieur réseau|cloud architect|security analyst|pentester|ethical hacker|ui\s*\/?\s*ux|product manager|project manager|chef de projet|consultant|analyste)\s*(c[']est|هو|hiya|شنو|شنوا|اشنو|chnowa|chneya|yaamel|يعمل|تخدم)/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // Tunisian job-seeking patterns: "شنوّا خدمة في + domain"
+    if (
+      /شنو[ّاا]?\s+(خدمة|يخدم|خدم|شغلة|شغل|وظيفة)\s+(في|ف|fi|f)\s+/i.test(text)
+    )
+      return true;
+
+    // "chnowa service + domain"
+    if (
+      /\b(chnowa|chneya|chounou|شنو|اشنو)\s+(service|khidma|خدما)\b/i.test(text)
+    )
+      return true;
+
+    // "what does a X do" / "que fait un X"
+    if (
+      /\b(que\s+fait|what\s+does\s+a|c[']est\s+quoi|ma3na|معنى|ya3ni|يعني)\s+(un|une|le\s+|)\b.{3,30}/i.test(
         text,
       )
     )
@@ -320,7 +516,40 @@ export class IntentDetectorService {
     if (/شنو[ّاا]?\s+لازم/i.test(text)) return true;
 
     // "lazem" + something like frontend/backend/web
-    if (/lazem\s+(n[^ ]+|frontend|backend|web|data)/i.test(text)) return true;
+    if (
+      /lazem\s+(n[^ ]+|frontend|backend|web|data|dev|it|info|cyber|ai|ia)/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // Tunisian patterns: "شنو المهارات المطلوبة لـ X", "ya3ti chnya skills"
+    if (
+      /شنو[ّاا]?\s+(المهارات|المطلوب|اللازم|technologies|skills)\s/i.test(text)
+    )
+      return true;
+    if (
+      /\b(ya3ti|يعطي|يعطيك)\s+(chnya|شنو|chneya)\s+(skills|مهارات)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "what tech stack" / "quelle stack"
+    if (
+      /\b(what\s+tech\s+stack|quelle\s+stack|quel\s+stack|what\s+technolog)/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "tools needed for" / "outils nécessaires"
+    if (
+      /\b(outil|tools)\s+(nécessaire|necessaire|required|needed|مطلوب)/i.test(
+        text,
+      )
+    )
+      return true;
 
     return false;
   }
@@ -377,8 +606,42 @@ export class IntentDetectorService {
       'how to start',
       'learning path',
       'path',
+      // Tunisian new patterns
+      'منين',
+      'من وين',
+      'شنو المسار',
+      'شنو الخطة',
+      'نبداو',
+      'بداية',
+      'بدايتي',
     ];
-    return roadmapKeywords.some((w) => text.includes(w));
+    if (roadmapKeywords.some((w) => text.includes(w))) return true;
+
+    // Tunisian dialect: comment apprendre + field
+    if (
+      /\b(kifeh|kifach|kifa7|كيفاش|كيفاه)\s+(n[^ ]+|نتعلم|تعلم|أبدا|ابدا)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "chnowa les étapes" / "شنو المراحل"
+    if (
+      /\b(chnowa|chnya|chneya|شنو|اشنو)\s+(ال)?(étapes?|etapes?|خطوا[ت]|مراحل)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "par ou commencer" / "par où commencer"
+    if (
+      /\b(par\s+o[uù]\s+|par\s+ou\s+)(commencer|débuter|debuter|start|بدا|نبدا)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    return false;
   }
 
   /**
@@ -519,6 +782,7 @@ export class IntentDetectorService {
       'صحة',
       'تجارة',
       'فن',
+      'فيلار',
     ];
     if (domainTerms.some((t) => text.includes(t))) {
       // Make sure it's not a job/rejection/roadmap/skills question
@@ -531,6 +795,38 @@ export class IntentDetectorService {
       }
     }
 
+    // Tunisian: "شنو البرامج في X" / "شنو programmes في X"
+    if (
+      /\b(chnowa|chnya|شنو|اشنو|شنوا)\s+(programmes?|برامج?|filieres?|تخصصات?|فيلار|facultés?|ecoles?|مدارس?|جامعات?)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "what programs for bac X"
+    if (
+      /\b(programme|برنامج|تخصص|filiere)\s+(li|pour|avec|ب|ل|في)\s+(bac|باك)\s+/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // "أقدر نقرا" / "نقدر نقرا" / "هل أستطيع"
+    if (
+      /^(هل\s+)?(أقدر|نقدر|نقدرش|najem|njm|nastah|أستطيع|استطيع)\s+(نقرا|ندخل|نعمل|ندير|نختار)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
+    // Score + "what can I get" patterns
+    if (
+      /\d{2}[.,]?\d{0,2}\s*(moyenne|score|معدل|moy)\s*.*\b(شنو|chnowa|واش|wac|اشنو)\b/i.test(
+        text,
+      )
+    )
+      return true;
+
     return false;
   }
 
@@ -540,6 +836,22 @@ export class IntentDetectorService {
   extractKeywords(message: string): { category: string; value: string }[] {
     const normalized = message.toLowerCase().trim();
     const results: { category: string; value: string }[] = [];
+
+    // Hard override: "إعلامية" must resolve to tech/IT, not media.
+    // Normalize the message: remove combining marks, normalize alef/hamza variants, convert teh marbuta to heh
+    const normalizedForMatch = normalized
+      .normalize('NFKC')
+      .replace(/[أإآءئٕ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي');
+    // After normalization, "إعلامية" becomes "اعلاميه" (hamza→plain, teh→heh)
+    if (
+      normalizedForMatch.includes('اعلاميه') ||
+      normalized.includes('اعلاميه') ||
+      /اعلاميه/.test(normalizedForMatch)
+    ) {
+      return [{ category: 'field', value: 'tech' }];
+    }
 
     const domainMap: Record<string, string[]> = {
       tech: [
@@ -561,6 +873,8 @@ export class IntentDetectorService {
         'coding',
         'برمجة',
         'تكنولوجيا',
+        'تقنية',
+        'التقنية',
         'ديف',
         'اعلامية',
         'معلوماتية',
@@ -577,10 +891,10 @@ export class IntentDetectorService {
         'رياضة',
         'سبور',
         'تدريب',
-        'coaching',
-        'fitness',
-        'eps',
       ],
+      
+      // TEMP TRACE FOR ROOT CAUSE ANALYSIS
+      // The actual domain matching logic is below
       health: [
         'médecine',
         'medecine',
@@ -716,10 +1030,45 @@ export class IntentDetectorService {
   }
 
   /**
-   * Detect domain from message
+   * Escape regex special characters
+   */
+  private escapeRegexSpecial(str: string): string {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /**
+   * Normalize Arabic text for comparison: remove combining marks, normalize alef/hamza variants.
+   */
+  private normalizeArabic(text: string): string {
+    return text
+      .normalize('NFKC')
+      .toLowerCase()
+      // Normalize all alef-with-hamza variants to plain alef
+      .replace(/[أإآءئٕ]/g, 'ا')
+      // Teh marbuta → heh
+      .replace(/ة/g, 'ه')
+      // Alif maksura → yeh
+      .replace(/ى/g, 'ي')
+      // Remove Arabic combining marks/diacritics
+      .replace(/[\u064B-\u065F\u0670\u0610-\u061A\u06D6-\u06ED]/g, '')
+      // Remove tatweel
+      .replace(/[ـ]/g, '')
+      .trim();
+  }
+
+  /**
+   * Detect domain from message using longest match first
+   * FIXES: substring collision (e.g., "إعلام" matching inside "إعلامية")
+   * SOLUTION: Prefers longer/more specific keywords over short generic ones
    */
   detectDomain(message: string): string | null {
-    const normalized = message.toLowerCase().trim();
+    const raw = message.toLowerCase().trim();
+    if (!raw) return null;
+
+    // Normalize Arabic characters for consistent matching
+    // This converts "إعلامية" (with hamza below alef U+0625) to "اعلاميه"
+    // So that it matches the tech keyword "اعلامية" correctly
+    const normalized = this.normalizeArabic(raw);
     if (!normalized) return null;
 
     const domainMap: Record<string, string[]> = {
@@ -742,11 +1091,21 @@ export class IntentDetectorService {
         'coding',
         'برمجة',
         'تكنولوجيا',
+        'تقنية',
+        'التقنية',
         'ديف',
         'اعلامية',
         'معلوماتية',
         'web',
         'mobile',
+        'computer',
+        'logiciel',
+        'systeme',
+        'système',
+        'cloud',
+        'intelligence artificielle',
+        'machine learning',
+        'programming',
       ],
       sport: [
         'sport',
@@ -758,6 +1117,10 @@ export class IntentDetectorService {
         'رياضة',
         'سبور',
         'تدريب',
+        'fitness',
+        'coaching',
+        'eps',
+        'éducation physique',
       ],
       health: [
         'médecine',
@@ -772,6 +1135,15 @@ export class IntentDetectorService {
         'تمريض',
         'صيدلة',
         'علاج',
+        'médecin',
+        'docteur',
+        'medical',
+        'médical',
+        'hôpital',
+        'hopital',
+        'أسنان',
+        'بيطري',
+        'vétérinaire',
       ],
       business: [
         'business',
@@ -788,6 +1160,12 @@ export class IntentDetectorService {
         'محاسبة',
         'ادارة',
         'إدارة',
+        'management',
+        'business administration',
+        'affaires',
+        'entrepreneuriat',
+        'مقاولات',
+        'ريادة',
       ],
       art: [
         'art',
@@ -801,14 +1179,158 @@ export class IntentDetectorService {
         'تصميم',
         'عمارة',
         'فنون',
+        'graphic design',
+        'animation',
+        'multimédia',
+        'multimedia',
+        'audiovisuel',
+        'photographie',
+        'théâtre',
+        'theatre',
+      ],
+      engineering: [
+        'ingénieur',
+        'ingenieur',
+        'génie',
+        'genie',
+        'mécanique',
+        'mecanique',
+        'électrique',
+        'electrique',
+        'civil',
+        'production',
+        'هندسة',
+        'مهندس',
+        'مدني',
+        'ميكانيك',
+        'electromécanique',
+        'électromécanique',
+        'aéronautique',
+        'aeronautique',
+        'énergétique',
+        'energetique',
+        'industriel',
+        'صيانة',
+        'maintenance',
+      ],
+      media: [
+        'média',
+        'media',
+        'journalisme',
+        'communication',
+        'cinéma',
+        'cinema',
+        'إعلام',
+        'صحافة',
+        'اتصال',
+        'إذاعة',
+        'تلفزة',
+        'presse',
+        'télévision',
+        'television',
+        'radio',
+        'publicité',
+        'publicite',
+        'marketing digital',
+        'relations publiques',
+      ],
+      science: [
+        'science',
+        'physique',
+        'chimie',
+        'biologie',
+        'recherche',
+        'laboratoire',
+        'علوم',
+        'كيمياء',
+        'فيزياء',
+        'أحياء',
+        'مختبر',
+        'recherche scientifique',
+        'mathematiques',
+        'mathématiques',
+        'math',
+        'رياضيات',
+        'géologie',
+        'geologie',
+        'astronomie',
+      ],
+      law: [
+        'droit',
+        'law',
+        'juridique',
+        'avocat',
+        'justice',
+        'قانون',
+        'عدالة',
+        'محامي',
+        'قضاء',
+        'notaire',
+        'conseil juridique',
+        'jurisprudence',
+        'droit des affaires',
+        'droit international',
+      ],
+      economy: [
+        'économie',
+        'economie',
+        'banque',
+        'finance',
+        'investissement',
+        'بورصة',
+        'بنوك',
+        'اقتصاد',
+        'banking',
+        'assurance',
+        'bourse',
+        'marché financier',
+        'marche financier',
+        'analyse financière',
+        'analyse financiere',
+      ],
+      education: [
+        'éducation',
+        'education',
+        'enseignement',
+        'professeur',
+        'formation',
+        'pédagogie',
+        'تربية',
+        'تعليم',
+        'أستاذ',
+        'مدرس',
+        'تكوين',
+        'instituteur',
+        'maître',
+        'maitre',
+        'enseignant',
+        'éducation enfantine',
+        'éducateur',
+        'educateur',
       ],
     };
 
+    // Collect ALL matches across ALL domains
+    const allMatches: Array<{
+      domain: string;
+      keyword: string;
+      length: number;
+    }> = [];
+
     for (const [domain, keywords] of Object.entries(domainMap)) {
-      if (keywords.some((k) => normalized.includes(k))) {
-        return domain;
+      for (const keyword of keywords) {
+        // Normalize the keyword the same way as the input for consistent matching
+        const normalizedKeyword = this.normalizeArabic(keyword);
+        if (normalized.includes(normalizedKeyword)) {
+          allMatches.push({ domain, keyword: normalizedKeyword, length: normalizedKeyword.length });
+        }
       }
     }
-    return null;
+
+    if (allMatches.length === 0) return null;
+
+    // Sort by length (longest first), return the first (longest) match
+    allMatches.sort((a, b) => b.length - a.length);
+    return allMatches[0].domain;
   }
 }

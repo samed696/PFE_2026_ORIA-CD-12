@@ -9,7 +9,7 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get(':id/pdf')
-  async download(@Param('id') id: string, @Req() req, @Res() res: Response) {
+  async download(@Param('id') id: string, @Req() req, @Res({ passthrough: true }) res: Response) {
     const pdf = await this.reportsService.generatePdf(+id, req.user);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(

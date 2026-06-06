@@ -1,24 +1,39 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   UnauthorizedException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'crypto';
 import { AuthEmailService } from './auth-email.service';
+import { ConfigService } from '@nestjs/config';
+import { OAuth2Client } from 'google-auth-library';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  private googleClient: OAuth2Client;
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
     private authEmailService: AuthEmailService,
-  ) {}
+    private configService: ConfigService,
+  ) {
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+    this.googleClient = new OAuth2Client(clientId);
+  }
 
   async register(email: string, password: string) {
+    if (password.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters');
+    }
+
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
     });
@@ -56,7 +71,7 @@ export class AuthService {
       },
     };
   }
-  async login(email: string, password: string) {
+  async login(email: string, password: string, loginType: string) {
     const user = await this.prisma.user.findUnique({
       where: { email },
     });
@@ -66,13 +81,17 @@ export class AuthService {
     }
 
     if (!user.password) {
-      throw new UnauthorizedException('Please sign in with Google');
+      throw new UnauthorizedException('Invalid credentials');
     }
 
     const passwordValid = await bcrypt.compare(password, user.password);
 
     if (!passwordValid) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (user.role !== loginType) {
+      throw new ForbiddenException('Access denied');
     }
 
     const payload = {
@@ -93,7 +112,24 @@ export class AuthService {
     };
   }
 
-  async googleLogin(email: string, name: string | null) {
+  async googleLogin(email: string, name: string | null, idToken: string) {
+    try {
+      const ticket = await this.googleClient.verifyIdToken({
+        idToken,
+        audience: this.configService.get<string>('GOOGLE_CLIENT_ID'),
+      });
+      const payload = ticket.getPayload();
+      if (!payload || !payload.email) {
+        throw new UnauthorizedException('Invalid Google token');
+      }
+      if (payload.email !== email) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
+    } catch (error) {
+      this.logger.error('Google token verification failed', error);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
     let user = await this.prisma.user.findUnique({
       where: { email },
     });

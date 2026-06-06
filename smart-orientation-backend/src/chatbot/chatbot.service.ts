@@ -20,7 +20,10 @@ import {
 import { MemoryService, ConversationMemory } from './memory.service';
 import { FollowupGenerator } from '../ai/generators/followup.generator';
 import { DynamicRoadmapService } from './services/dynamic-roadmap.service';
-import { DomainMatcherService } from './services/domain-matcher.service';
+import {
+  Domain,
+  DomainMatcherService,
+} from './services/domain-matcher.service';
 import { OrientationDatasetService } from './services/orientation-dataset.service';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -399,6 +402,8 @@ const DOMAIN_KEYWORDS: Record<string, string[]> = {
     'تطوير',
     'حاسوب',
     'تكنولوجيا',
+    'تقنية',
+    'التقنية',
     'ذكاء اصطناعي',
     'بيانات',
     'العلوم المعلوماتية',
@@ -444,30 +449,22 @@ function detectDomain(message?: string): string | null {
   const cleaned = cleanMessage(message);
   if (!cleaned) return null;
 
-  const normalized = cleaned;
-
   const PRIORITY_ORDER = [
     'HEALTH',
     'ENGINEERING',
     'SPORT',
     'LAW',
-    'LANGUAGES',
+    'IT',
     'BUSINESS',
     'ART',
-    'IT',
+    'LANGUAGES',
   ];
 
   for (const domain of PRIORITY_ORDER) {
     const keywords = DOMAIN_KEYWORDS[domain] || [];
     for (const kw of keywords) {
-      const normalizedKw = kw
-        .toLowerCase()
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '');
-      // Also normalize the message for comparison to handle mixed accented/unaccented
-      const normalizedMsg = normalized
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '');
+      const normalizedKw = normalizeText(kw);
+      const normalizedMsg = normalizeText(cleaned);
       if (normalizedMsg.includes(normalizedKw)) {
         return domain;
       }
@@ -497,7 +494,61 @@ function domainToInterest(domain: string | null): string | undefined {
   return map[domain];
 }
 
+function domainToBroadKey(domain: Domain | null): string | null {
+  if (!domain) return null;
+  const haystack = normalizeText(
+    `${domain.field} ${domain.category || ''} ${(domain.aliases || []).join(' ')} ${(
+      domain.education || []
+    ).join(' ')}`,
+  );
+
+  if (
+    /\b(cyber|frontend|backend|devops|cloud|data|ai|machine learning|informatique|development)\b/i.test(
+      haystack,
+    ) ||
+    /(اعلامية|الإعلامية|تطوير|شبكات|معلوماتية)/.test(haystack)
+  ) {
+    return 'IT';
+  }
+  if (/(medical|health|sant|médecine|medecine|pharmacie|طب|صحة|صيدلة)/i.test(haystack)) {
+    return 'HEALTH';
+  }
+  if (/(business|management|commerce|finance|marketing|gestion)/i.test(haystack)) {
+    return 'BUSINESS';
+  }
+  if (/(sport|coaching|رياضة)/i.test(haystack)) return 'SPORT';
+  if (/(art|design|architecture|فن|تصميم)/i.test(haystack)) return 'ART';
+  if (/(law|droit|avocat|قانون)/i.test(haystack)) return 'LAW';
+  if (/(langue|translation|journalisme|media|ترجمة|لغات|صحافة)/i.test(haystack)) {
+    return 'LANGUAGES';
+  }
+  if (/(engineering|génie|genie|مهندس|هندسة)/i.test(haystack)) {
+    return 'ENGINEERING';
+  }
+
+  return null;
+}
+
 /** Map domain key to human-readable label */
+/** Strip parenthesised duration codes and normalise program/institution names */
+function cleanName(raw: string | undefined | null): string {
+  if (!raw) return '';
+  let s = raw
+    .normalize('NFKC')
+    .replace(/[‌‍‎‏]/g, '')       // zero-width joiners / markers
+    .replace(/\(أمد\)|\(أمد\)|\(امد\)/g, '')
+    .replace(/\([^)]*\)/g, (m) => {
+      const inner = m.slice(1, -1);
+      // Keep location info like (جامعة تونس) but strip duration codes
+      if (/^(أمد|امد|مد|سنة|سنوات|3|2)\b/i.test(inner)) return '';
+      if (/^\d+\s*(سنة|سنوات|أمد|امد)/i.test(inner)) return '';
+      return m; // keep university names
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s;
+}
+
 function domainLabel(domain: string | null, lang: 'fr' | 'ar'): string {
   if (!domain) return '';
   const fr: Record<string, string> = {
@@ -842,8 +893,8 @@ export class ChatbotService {
           this.logger.log(`Loaded ${this.fullFieldsData.length} fields`);
           return;
         }
-      } catch {
-        /* next */
+      } catch (e) {
+        this.logger.warn(`[chatbot] failed to load fields file ${p}: ${e}`);
       }
     }
   }
@@ -930,22 +981,76 @@ export class ChatbotService {
 
     // DYNAMIC ROUTING — each intent has its own generator
     switch (advisorIntent) {
+      case 'ask_definition':
+        return await this.definitionGenerator(userMessage, lang);
       case 'ask_programs':
-        return this.recommendationGenerator(userMessage, lang, detectedDomain);
+        const progResult = await this.recommendationGenerator(userMessage, lang, detectedDomain);
+        return progResult;
       case 'ask_jobs':
-        return this.jobsGenerator(userMessage, lang, detectedDomain);
+        return await this.jobsGenerator(userMessage, lang, detectedDomain);
       case 'ask_skills':
         return this.skillsGenerator(userMessage, lang, detectedDomain);
       case 'ask_comparison':
-        return this.comparisonGenerator(userMessage, lang, detectedDomain);
+        return await this.comparisonGenerator(userMessage, lang, detectedDomain);
       case 'ask_roadmap':
         return this.roadmapGenerator(userMessage, lang, detectedDomain);
       case 'ask_salary':
         return this.salaryGenerator(userMessage, lang, detectedDomain);
-      default:
-        return lang === 'ar'
-          ? 'تقصد برامج دراسة ولا خدمات ولا مهارات؟'
-          : 'Tu cherches des programmes, des métiers ou des compétences ?';
+      default: {
+        const fallbackText =
+          lang === 'ar'
+            ? 'تقصد برامج دراسة ولا خدمات ولا مهارات؟'
+            : 'Tu cherches des programmes, des métiers ou des compétences ?';
+
+        const systemInstruction =
+          lang === 'ar'
+            ? [
+                'أنت مساعد توجيه أكاديمي ومهني.',
+                'يمكنك الإجابة على أسئلة المستخدم حول المجالات الدراسية والتقنيات والمفاهيم.',
+                'إذا سأل عن مفهوم عام (مثل الذكاء الاصطناعي)، اشرحه بلغة بسيطة.',
+                'لا تخترع معلومات عن برامج أو معدلات قبول.',
+              ].join('\n')
+            : [
+                "Tu es un assistant d'orientation academique et professionnel.",
+                'Tu peux repondre aux questions sur les domaines, les technologies et les concepts.',
+                "Si l'utilisateur demande un concept general (ex: intelligence artificielle), explique-le simplement.",
+                "N'invente pas de donnees sur les programmes ou les scores d'admission.",
+              ].join('\n');
+
+        try {
+          const ctx: string[] = [];
+          if (this.sessionStudentData.interest)
+            ctx.push(`Interest: ${this.sessionStudentData.interest}`);
+          if (this.sessionStudentData.preferredDomain)
+            ctx.push(`Domain: ${this.sessionStudentData.preferredDomain}`);
+          if (this.sessionStudentData.bacType)
+            ctx.push(`Bac: ${this.sessionStudentData.bacType}`);
+          if (this.sessionStudentData.score)
+            ctx.push(`Score: ${this.sessionStudentData.score}`);
+
+          const result = await this.aiService.generate({
+            message: userMessage,
+            language: lang,
+            context: ctx.length > 0 ? ctx.join('\n') : undefined,
+            history: conversationHistory
+              .slice(-6)
+              .map((m) => ({ role: m.role, content: m.content })),
+            systemInstruction,
+            questionType: 'general',
+            fallback: fallbackText,
+          });
+
+          if (result?.text && !result.usedFallback) {
+            return result.text;
+          }
+        } catch (e) {
+          this.logger.warn(
+            `AI default fallback: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+
+        return fallbackText;
+      }
     }
   }
 
@@ -1012,6 +1117,7 @@ export class ChatbotService {
     if (programs.length === 0) return programs;
 
     const domainKey = domain.toUpperCase();
+
     const aliasField =
       detectField(domain) ||
       (domainKey === 'ENGINEERING'
@@ -1042,11 +1148,11 @@ export class ChatbotService {
           ${program.domain || ''}
         `);
 
-        return (
+        const matchesAlias =
           aliases.some((alias) =>
             searchableText.includes(normalizeText(alias)),
-          ) || normalizeText(program.domain || '') === normalizeText(aliasField)
-        );
+          ) || normalizeText(program.domain || '') === normalizeText(aliasField);
+        return matchesAlias;
       });
 
       if (filtered.length > 0) return filtered;
@@ -1054,25 +1160,25 @@ export class ChatbotService {
 
     // HEALTH domain: ONLY health/biomedical programs
     if (domainKey === 'HEALTH') {
-      return programs.filter((p) => {
+      const healthFiltered = programs.filter((p) => {
         const haystack = [p.name, p.program, p.formula, p.domain]
           .filter(Boolean)
           .join(' ')
           .toLowerCase()
           .normalize('NFKD')
           .replace(/[\u0300-\u036f]/g, '');
-        // MUST contain health keywords
         const healthMatch =
-          /\b(biologie|sante|medical|medecine|pharmacie|dentaire|infirmier|soins|paramedical|veterinaire|anesthesie|radiologie|chirurgie|laboratoire|kin[eé]|clinique|hopital|patient|diagnostic|traitement)\b/i.test(
+          /\b(biologie|sante|medical|medecine|pharmacie|dentaire|infirmier|soins|paramedical|veterinaire|anesthesie|radiologie|chirurgie|laboratoire|kin[eé]|clinique|hopital|patient|diagnostic|traitement)/i.test(
             haystack,
           );
-        // MUST NOT contain IT keywords
         const itMatch =
-          /\b(informatique|developpement|programmation|reseau|logiciel|software|cyber|data|ia|ai|intelligence artificielle|web|mobile|dev|code)\b/i.test(
+          /\b(informatique|developpement|programmation|reseau|logiciel|software|cyber|data|ia|ai|intelligence artificielle|web|mobile|dev|code)/i.test(
             haystack,
           );
-        return healthMatch && !itMatch;
+        const result = healthMatch && !itMatch;
+        return result;
       });
+      if (healthFiltered.length > 0) return healthFiltered;
     }
 
     // LANGUAGES domain: match letters aliases + formula hints (Arabic titles are not Latin word-boundary friendly)
@@ -1210,13 +1316,70 @@ export class ChatbotService {
   }
 
   // ============================================================
+  // 📚 DEFINITION GENERATOR — Explain concepts and technologies
+  // ============================================================
+  private async definitionGenerator(
+    message: string,
+    lang: 'fr' | 'ar',
+  ): Promise<string> {
+    const systemInstruction =
+      lang === 'ar'
+        ? [
+            'أنت مساعد تعليمي متخصص في شرح المفاهيم والتقنيات.',
+            'عندما يسأل المستخدم "شنية X" أو "ما هو X"، اشرحها بشكل واضح وبسيط.',
+            'استخدم أمثلة عملية عندما تكون ذات صلة.',
+            'ركز على: التعريف، الاستخدامات الرئيسية، والمهارات المطلوبة لدراستها.',
+            'كن موجزاً (200-300 كلمة) لكن معلوماتياً.',
+            'لا تقدم معلومات عن برامج أو جامعات محددة في الرد على سؤال تعريف.',
+          ].join('\n')
+        : [
+            'Tu es un assistant educatif specialise dans l\'explication de concepts et technologies.',
+            'Quand l\'utilisateur demande "What is X" ou "Explain X", explique-le clairement et simplement.',
+            'Utilise des exemples pratiques quand ils sont pertinents.',
+            'Focus sur: definition, usages principaux, et competences requises pour l\'etudier.',
+            'Sois bref (200-300 mots) mais informatif.',
+            'Ne propose pas de programmes ou universites specifiques pour repondre a une question de definition.',
+          ].join('\n');
+
+    try {
+      const ctx: string[] = [];
+      if (this.sessionStudentData.bacType)
+        ctx.push(`Bac: ${this.sessionStudentData.bacType}`);
+      if (this.sessionStudentData.score)
+        ctx.push(`Score: ${this.sessionStudentData.score}`);
+
+      const result = await this.aiService.generate({
+        message,
+        language: lang,
+        context: ctx.length > 0 ? ctx.join('\n') : undefined,
+        history: [], // No history for definition questions
+        systemInstruction,
+        questionType: 'definition',
+      });
+
+      if (result?.text) {
+        return result.text;
+      }
+    } catch (e) {
+      this.logger.warn(
+        `Definition generator error: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+
+    // Fallback
+    return lang === 'ar'
+      ? 'عذراً، لم أتمكن من شرح المفهوم. حاول صياغة السؤال بطريقة أخرى.'
+      : 'Désolé, je ne peux pas expliquer ce concept maintenant. Essaie une autre formulation.';
+  }
+
+  // ============================================================
   // 🏫 RECOMMENDATION GENERATOR — programs ONLY (domain-filtered)
   // ============================================================
-  private recommendationGenerator(
+  private async recommendationGenerator(
     message: string,
     lang: 'fr' | 'ar',
     detectedDomain: string | null,
-  ): string {
+  ): Promise<string> {
     const interest = this.resolveInterestIgnoringStaleTech(message);
     const rejected = this.getMemory().rejectedDomains || [];
     const bacType = this.sessionStudentData.bacType;
@@ -1245,7 +1408,7 @@ export class ChatbotService {
       effectiveInterest = undefined; // Don't use interest to avoid art mapping
     }
 
-    const recs = this.ragService.getRecommendations({
+    const recs = await this.ragService.getRecommendations({
       message,
       bacType,
       score,
@@ -1265,17 +1428,13 @@ export class ChatbotService {
     programs = this.enforceDomainPrograms(programs, filterDomain);
 
     // 🚫 Filter out impossible programs: diff > 25 → DO NOT DISPLAY
-    // Reuse the same filtering rules working for MATH, LETTRES, ECO:
-    // diff <= 5  → Safe
-    // diff <= 15 → Medium
-    // diff <= 25 → Difficult
-    // diff > 25  → HIDE (impossible admission)
     if (score) {
+      const beforeScoreFilter = programs.length;
       programs = programs.filter((p) => {
         const lastScore = p.matchingBac?.lastScore;
-        if (typeof lastScore !== 'number') return true; // keep if no score reference
+        if (typeof lastScore !== 'number') return true;
         const diff = lastScore - score;
-        return diff <= 25; // diff > 25 is impossible → DO NOT DISPLAY
+        return diff <= 25;
       });
     }
 
@@ -1305,64 +1464,166 @@ export class ChatbotService {
       blocks.push(`👤 ${infoParts.join(' - ')}`);
     }
 
-    // 🏫 Programs
+    // 🏫 Programs — deterministic response (fallback when AI unavailable)
+    const domainDisplay = domainLabel(detectedDomain || interest || '', lang);
+    let progSection = '';
     if (programs.length > 0) {
-      const progLines = programs.slice(0, 4).map((p) => {
+      const lines = programs.slice(0, 4).map((p, i) => {
         const lastScore = p.matchingBac?.lastScore;
-        let level = 'Medium';
-        let emoji = '⚡';
+        const name = cleanName(p.name || p.program);
+        const inst = cleanName(p.institution) || (lang === 'ar' ? 'مؤسسة تعليمية' : 'Établissement');
+        const nums = ['❶', '❷', '❸', '❹'];
+        const num = nums[i] || `${i + 1}.`;
+        let fit = '';
         if (score && lastScore) {
-          // FIXED: new difficulty thresholds (diff = lastScore - score)
-          // diff <= 5: Safe, diff <= 15: Medium, diff <= 25: Difficult
           const diff = lastScore - score;
           if (diff <= 5) {
-            level = 'Safe';
-            emoji = '✅';
+            fit = lang === 'ar'
+              ? `✅ مناسب جداً — معدل القبول (${lastScore}) قريب من معدلك`
+              : `✅ Très bien positionné — dernier score ${lastScore}, écart minime`;
           } else if (diff <= 15) {
-            level = 'Medium';
-            emoji = '⚡';
+            fit = lang === 'ar'
+              ? `⚡ ممكن بمجهود — معدل القبول ${lastScore} (الفرق ${diff} نقاط)`
+              : `⚡ Accessible avec un bon dossier — dernier score ${lastScore} (écart ${diff} pts)`;
           } else {
-            level = 'Difficult';
-            emoji = '🚀';
+            fit = lang === 'ar'
+              ? `🚀 يحتاج ملفاً قوياً — معدل القبول ${lastScore} (الفرق ${diff} نقاط)`
+              : `🚀 Compétitif — dernier score ${lastScore} (écart ${diff} pts)`;
           }
         }
-        const name = p.name || p.program || '';
-        const inst = p.institution ? `@ ${p.institution}` : '';
-        if (lang === 'ar') {
-          return `${emoji} ${name}\n   🏛 ${inst}\n   📊 آخر score: ${lastScore || '?'} — ${level === 'Safe' ? 'آمن' : level === 'Medium' ? 'متوسط' : 'صعب'}`;
-        }
-        return `${emoji} ${name}\n   🏛 ${inst}\n   📊 Dernier score: ${lastScore || '?'} — ${level}`;
+        return `${num} **${name}**\n   🏛 ${inst}\n   ${fit}`;
       });
-      blocks.push(progLines.join('\n\n'));
+      progSection = lines.join('\n\n');
     }
 
-    // ✅ Score compatibility
-    if (score && programs.length > 0) {
-      const safeCount = programs.filter((p) => {
-        const ls = p.matchingBac?.lastScore;
-        return typeof ls === 'number' && (ls - score) <= 5;
-      }).length;
-      if (safeCount > 0) {
+    if (lang === 'ar') {
+      blocks.push(`🎓 **توصياتي في مجال ${domainDisplay}**${score ? ` (معدل ${score})` : ''}`);
+      if (progSection) blocks.push(progSection);
+    } else {
+      blocks.push(`🎓 **Mes recommandations en ${domainDisplay}**${score ? ` (score ${score})` : ''}`);
+      if (progSection) blocks.push(progSection);
+    }
+
+    // Personal recommendation footer
+    if (programs.length > 0) {
+      const best = programs[0];
+      const bestName = cleanName(best.name || best.program);
+      if (lang === 'ar') {
         blocks.push(
-          lang === 'ar'
-            ? `✅ **التوافق:** معدلك يضمن ${safeCount} برامج`
-            : `✅ **Compatibilité:** ton score sécurise ${safeCount} programme(s)`,
+          `💡 **نصيحتي الشخصية:** أنصحك بالتركيز على **${bestName}** — فهو الأنسب لمعدلك وميولك.`,
+        );
+      } else {
+        blocks.push(
+          `💡 **Mon conseil personnel:** Je te recommande de viser **${bestName}** — c'est le meilleur choix pour ton profil.`,
         );
       }
     }
 
-    // 🔮 Future (use domain-specific field data if available)
-    if (field) {
-      blocks.push(
+    // Follow-up (domain-aware)
+    const followUp = this.buildDomainFollowUp(detectedDomain || interest, lang);
+    const deterministicResponse = blocks.join('\n\n') + '\n\n' + followUp;
+
+    try {
+      const systemInstruction =
         lang === 'ar'
-          ? `🔮 **المستقبل:** ${field.future_outlook}\n📈 **الطلب:** ${field.demand_in_tunisia}\n⚠️ **البطالة:** ${field.unemployment_risk}`
-          : `🔮 **Perspectives:** ${field.future_outlook}\n📈 **Demande:** ${field.demand_in_tunisia}\n⚠️ **Chômage:** ${field.unemployment_risk}`,
+          ? [
+              'أنت مرشد توجيه أكاديمي ومهني محترف.',
+              'مهمتك: تقديم توصيات برامج دراسية مناسبة للطالب.',
+              'القواعد:',
+              '- اشرح لماذا كل برنامج مناسب للطالب (معدله، مجاله، اهتماماته).',
+              '- لا تستخدم الحقول التقنية الخام مثل "Score:" أو "Difficulty:" أو "Compatibility:" في ردك.',
+              '- استخدم لغة طبيعية ودافئة.',
+              '- اختم بتوصية شخصية.',
+              '- لا تخترع أي برنامج أو معدل غير موجود في المعطيات.',
+            ].join('\n')
+          : [
+              'Tu es un conseiller d\'orientation académique et professionnel.',
+              'Ta mission: recommander des programmes d\'études adaptés au profil de l\'étudiant.',
+              'Règles:',
+              '- Explique POURQUOI chaque programme correspond à l\'étudiant (score, domaine, intérêts).',
+              '- N\'affiche jamais les champs techniques bruts comme "Score:", "Difficulty:", "Compatibility:" dans ta réponse.',
+              '- Utilise un langage naturel, clair et chaleureux.',
+              '- Termine par une recommandation personnalisée.',
+              '- N\'invente aucun programme ou score qui ne figure pas dans les données fournies.',
+            ].join('\n');
+
+      const ctxLines: string[] = [];
+      const domainLabelStr = domainLabel(detectedDomain || interest || '', lang);
+      if (lang === 'ar') {
+        ctxLines.push(`ملف الطالب:`);
+        if (bacType) ctxLines.push(`- الباكالوريا: ${bacType}`);
+        if (score) ctxLines.push(`- المعدل: ${score}`);
+        ctxLines.push(`- المجال: ${domainLabelStr}`);
+        ctxLines.push(``);
+        ctxLines.push(`البرامج المقترحة (حسب المجال والملاءمة):`);
+        programs.slice(0, 4).forEach((p) => {
+          const lastScore = p.matchingBac?.lastScore;
+          const name = cleanName(p.name || p.program);
+          const inst = cleanName(p.institution);
+          let note = '';
+          if (score && lastScore) {
+            const diff = lastScore - score;
+            if (diff <= 5) note = ` — مناسب جدا، معدل القبول ${lastScore}`;
+            else if (diff <= 15) note = ` — ممكن بمجهود، معدل القبول ${lastScore}`;
+            else note = ` — يحتاج ملفا قويا، معدل القبول ${lastScore}`;
+          }
+          ctxLines.push(`- ${name} @ ${inst}${note}`);
+        });
+        if (field) {
+          ctxLines.push(``);
+          ctxLines.push(`آفاق المجال:`);
+          ctxLines.push(`- المستقبل: ${field.future_outlook}`);
+          ctxLines.push(`- الطلب: ${field.demand_in_tunisia}`);
+          ctxLines.push(`- مخاطر البطالة: ${field.unemployment_risk}`);
+        }
+      } else {
+        ctxLines.push(`Profil étudiant:`);
+        if (bacType) ctxLines.push(`- Baccalaureat: ${bacType}`);
+        if (score) ctxLines.push(`- Score academique: ${score}`);
+        ctxLines.push(`- Domaine d'interet: ${domainLabelStr}`);
+        ctxLines.push(``);
+        ctxLines.push(`Programmes recommandes (selon le domaine et la compatibilite):`);
+        programs.slice(0, 4).forEach((p) => {
+          const lastScore = p.matchingBac?.lastScore;
+          const name = cleanName(p.name || p.program);
+          const inst = cleanName(p.institution);
+          let note = '';
+          if (score && lastScore) {
+            const diff = lastScore - score;
+            if (diff <= 5) note = ` — tres bien positionne, dernier score ${lastScore}`;
+            else if (diff <= 15) note = ` — accessible avec un bon dossier, dernier score ${lastScore}`;
+            else note = ` — competitif, necessite un dossier solide, dernier score ${lastScore}`;
+          }
+          ctxLines.push(`- ${name} @ ${inst}${note}`);
+        });
+        if (field) {
+          ctxLines.push(``);
+          ctxLines.push(`Perspectives du domaine:`);
+          ctxLines.push(`- Avenir: ${field.future_outlook}`);
+          ctxLines.push(`- Demande: ${field.demand_in_tunisia}`);
+          ctxLines.push(`- Risque de chomage: ${field.unemployment_risk}`);
+        }
+      }
+
+      const result = await this.aiService.generate({
+        message,
+        language: lang,
+        context: ctxLines.join('\n'),
+        systemInstruction,
+        questionType: 'programs',
+        fallback: deterministicResponse,
+      });
+
+      if (result?.text && !result.usedFallback) {
+        return result.text;
+      }
+    } catch (e) {
+      this.logger.warn(
+        `AI recommendation fallback: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
 
-    // Follow-up (domain-aware)
-    const followUp = this.buildDomainFollowUp(detectedDomain || interest, lang);
-    return blocks.join('\n\n') + '\n\n' + followUp;
+    return deterministicResponse;
   }
 
   /** Get the effective domain (from whichever source) */
@@ -1383,11 +1644,11 @@ export class ChatbotService {
   // rédacteur, communication — NEVER designer, UX/UI, architecte
   // ENGINEERING returns: ingénieur mécanique, civil, électrique, etc.
   // ============================================================
-  private jobsGenerator(
+  private async jobsGenerator(
     message: string,
     lang: 'fr' | 'ar',
     effectiveDomain?: string | null,
-  ): string {
+  ): Promise<string> {
     const adjusted = this.adjustDomainForBac(message, effectiveDomain ?? null);
     const domainKey = this.resolveJobsDomain(message, adjusted);
 
@@ -1444,16 +1705,14 @@ export class ChatbotService {
     );
 
     // Fallback via recommendations (also filtered by profile)
-    const fallbackJobs: JobData[] =
-      jobs.length > 0
-        ? jobs
-        : this.ragService.getRecommendations({
-            message,
-            bacType: this.sessionStudentData.bacType,
-            score: this.sessionStudentData.score,
-            interest: interest || undefined,
-            limit: 5,
-          }).jobs || [];
+    const recsResult = jobs.length > 0 ? null : await this.ragService.getRecommendations({
+      message,
+      bacType: this.sessionStudentData.bacType,
+      score: this.sessionStudentData.score,
+      interest: interest || undefined,
+      limit: 5,
+    });
+    const fallbackJobs: JobData[] = recsResult?.jobs || jobs;
 
     if (fallbackJobs.length === 0) {
       return lang === 'ar'
@@ -1823,11 +2082,11 @@ export class ChatbotService {
   // For EACH entity: search separately, compute independently
   // NEVER reuse first entity values
   // ============================================================
-  private comparisonGenerator(
+  private async comparisonGenerator(
     message: string,
     lang: 'fr' | 'ar',
     effectiveDomain?: string | null,
-  ): string {
+  ): Promise<string> {
     const score = this.sessionStudentData.score;
     const bacType = this.sessionStudentData.bacType;
 
@@ -1846,8 +2105,10 @@ export class ChatbotService {
 
     // INDEPENDENT queries — each entity gets its OWN results
     // No shared interest override — detect each entity's domain separately
-    const e1Domain = detectDomain(item1);
-    const e2Domain = detectDomain(item2);
+    const matchedDomain1 = this.findComparisonDomain(item1);
+    const matchedDomain2 = this.findComparisonDomain(item2);
+    const e1Domain = detectDomain(item1) || domainToBroadKey(matchedDomain1);
+    const e2Domain = detectDomain(item2) || domainToBroadKey(matchedDomain2);
 
     // NOTE: No BAC blocking for comparisons (ask_comparison).
     // Users should be able to compare any fields freely.
@@ -1859,20 +2120,22 @@ export class ChatbotService {
 
     // Build entity-specific messages that include domain keywords
     // This prevents interest override in RAG by using entity-specific interest
-    const recs1 = this.ragService.getRecommendations({
-      message: item1,
-      bacType: this.sessionStudentData.bacType,
-      score,
-      interest: e1Interest, // Entity-specific interest, NOT session interest
-      limit: 3,
-    });
-    const recs2 = this.ragService.getRecommendations({
-      message: item2,
-      bacType: this.sessionStudentData.bacType,
-      score,
-      interest: e2Interest, // Entity-specific interest, NOT session interest
-      limit: 3,
-    });
+    const [recs1, recs2] = await Promise.all([
+      this.ragService.getRecommendations({
+        message: item1,
+        bacType: this.sessionStudentData.bacType,
+        score,
+        interest: e1Interest,
+        limit: 3,
+      }),
+      this.ragService.getRecommendations({
+        message: item2,
+        bacType: this.sessionStudentData.bacType,
+        score,
+        interest: e2Interest,
+        limit: 3,
+      }),
+    ]);
 
     // Apply domain enforcement for each entity
     let prog1Entities = recs1.programs || [];
@@ -1884,8 +2147,10 @@ export class ChatbotService {
       prog2Entities = this.enforceDomainPrograms(prog2Entities, e2Domain);
     }
 
-    const field1 = recs1.field;
-    const field2 = recs2.field;
+    const field1 =
+      recs1.field || this.fieldDataFromDomain(matchedDomain1) || undefined;
+    const field2 =
+      recs2.field || this.fieldDataFromDomain(matchedDomain2) || undefined;
     // Use BEST matching program from each entity's independent results
     const prog1 = this.findBestMatchingProgram(prog1Entities, e1Domain);
     const prog2 = this.findBestMatchingProgram(prog2Entities, e2Domain);
@@ -1938,6 +2203,10 @@ export class ChatbotService {
             `\n🎯 **الخلاصة:** ${closer} أقرب لمعدلك (فرق ${Math.abs(Math.min(gap1, gap2))} نقطة).`,
           );
         }
+      } else {
+        blocks.push(
+          `\n🎯 **الخلاصة:** ${this.buildQualitativeComparison(item1, item2, field1, field2, 'ar')}`,
+        );
       }
     } else {
       blocks.push(`⚖️ **Comparaison: ${item1} vs ${item2}**\n`);
@@ -1983,10 +2252,82 @@ export class ChatbotService {
             `\n🎯 **Conclusion:** ${closer} est plus proche de ton score (écart ${Math.abs(Math.min(gap1, gap2))} pts).`,
           );
         }
+      } else {
+        blocks.push(
+          `\n🎯 **Conclusion:** ${this.buildQualitativeComparison(item1, item2, field1, field2, 'fr')}`,
+        );
       }
     }
 
     return blocks.join('\n');
+  }
+
+  private findComparisonDomain(item: string): Domain | null {
+    return (
+      this.domainMatcher.findDomainStrict(item) ||
+      this.domainMatcher.findDomainFuzzy(item) ||
+      this.domainMatcher.quickMatch(item)
+    );
+  }
+
+  private fieldDataFromDomain(domain: Domain | null): FieldData | null {
+    if (!domain) return null;
+    return {
+      field: domain.field,
+      keywords: [...(domain.aliases || []), ...(domain.keywords || [])],
+      demand_in_tunisia: domain.demand_in_tunisia,
+      future_outlook: domain.future_outlook,
+      unemployment_risk: domain.unemployment_risk,
+    };
+  }
+
+  private buildQualitativeComparison(
+    item1: string,
+    item2: string,
+    field1: FieldData | undefined,
+    field2: FieldData | undefined,
+    lang: 'fr' | 'ar',
+  ): string {
+    const demand1 = (field1?.demand_in_tunisia || '').toLowerCase();
+    const demand2 = (field2?.demand_in_tunisia || '').toLowerCase();
+    const risk1 = (field1?.unemployment_risk || '').toLowerCase();
+    const risk2 = (field2?.unemployment_risk || '').toLowerCase();
+
+    const scoreDemand = (value: string) =>
+      value.includes('very high')
+        ? 3
+        : value.includes('high')
+          ? 2
+          : value.includes('medium')
+            ? 1
+            : 0;
+    const scoreRisk = (value: string) =>
+      value.includes('very low')
+        ? 3
+        : value.includes('low')
+          ? 2
+          : value.includes('moderate')
+            ? 1
+            : 0;
+
+    const total1 = scoreDemand(demand1) + scoreRisk(risk1);
+    const total2 = scoreDemand(demand2) + scoreRisk(risk2);
+
+    if (!field1 && !field2) {
+      return lang === 'ar'
+        ? 'المجالين قريبين؛ اختار حسب ميولك ومشاريعك الأولى.'
+        : 'les deux options restent proches; choisis selon tes projets et tes préférences.';
+    }
+    if (total1 === total2) {
+      return lang === 'ar'
+        ? `${item1} و ${item2} عندهم آفاق قوية؛ الفرق يكون أكثر في نوع العمل اليومي.`
+        : `${item1} et ${item2} ont de bonnes perspectives; la différence se joue surtout sur le travail quotidien.`;
+    }
+
+    const better = total1 > total2 ? item1 : item2;
+    return lang === 'ar'
+      ? `${better} يظهر أقوى قليلاً حسب الطلب والمخاطر، مع بقاء الاختيار مرتبط بميولك.`
+      : `${better} ressort légèrement mieux selon la demande et le risque, mais le choix dépend de tes préférences.`;
   }
 
   // ============================================================
@@ -2292,7 +2633,6 @@ export class ChatbotService {
       return this.buildSafeRoadmap(domainField, lang);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
-      console.error('ROADMAP ERROR:', error);
       this.logger.error(
         `Roadmap generation failed for ${domainField}: ${errMsg}`,
       );
@@ -2318,7 +2658,7 @@ export class ChatbotService {
         'beginner',
       );
     } catch (e) {
-      console.error(
+      this.logger.error(
         `Failed to generate beginner roadmap for ${finalDomainField}:`,
         e,
       );
@@ -2331,7 +2671,7 @@ export class ChatbotService {
         'intermediate',
       );
     } catch (e) {
-      console.error(
+      this.logger.error(
         `Failed to generate intermediate roadmap for ${finalDomainField}:`,
         e,
       );
@@ -2344,7 +2684,7 @@ export class ChatbotService {
         'advanced',
       );
     } catch (e) {
-      console.error(
+      this.logger.error(
         `Failed to generate advanced roadmap for ${finalDomainField}:`,
         e,
       );
@@ -2368,7 +2708,7 @@ export class ChatbotService {
             String(d?.field || '').trim() === String(finalDomainField).trim(),
         ) || null;
     } catch (e) {
-      console.error('Failed to load domain from JSON:', e);
+      this.logger.error('Failed to load domain from JSON:', e);
     }
 
     // Safe extraction of domain properties
@@ -2522,7 +2862,7 @@ export class ChatbotService {
   ): string {
     const domain = this.getEffectiveDomain(message, effectiveDomain);
 
-    const jobs = this.ragService.getJobsByField(domain || null);
+    const jobs = this.ragService.getJobsByField(domain || '');
 
     if (jobs.length === 0) {
       return lang === 'ar'

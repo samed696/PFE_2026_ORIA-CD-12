@@ -17,6 +17,15 @@ export default function AuthCallbackPage() {
       return
     }
 
+    // Save backend JWT token to localStorage so useAuthUser can read it
+    if (session.backendAccessToken) {
+      localStorage.setItem("token", session.backendAccessToken)
+      localStorage.setItem("email", session.user?.email || "")
+      if (session.backendUserRole) {
+        localStorage.setItem("role", session.backendUserRole)
+      }
+    }
+
     router.replace("/dashboard")
   }, [status, session, router])
 

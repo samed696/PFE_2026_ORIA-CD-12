@@ -6,6 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "lib/c
 import { TrendingUp, BarChart3, DollarSign, Users, Award, Target, Clock, Sparkles, Loader2 } from "lucide-react"
 import { useTranslations } from "@/lib/i18n/context"
 
+function formatSalary(value: number): string {
+  if (value > 20000) {
+    value = Math.round(value / 12)
+  }
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(1).replace('.0', '')}k TND`
+  }
+  return `${value.toLocaleString()} TND`
+}
+
 function getDemandColor(level: string): string {
   switch (level) {
     case "HIGH": return "text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30"
@@ -27,17 +37,24 @@ function getDemandBadge(t: (path: string) => string, level: string): { text: str
 export default function MarketTrends() {
   const t = useTranslations()
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [dashboard, setDashboard] = useState<any>(null)
   const [selectedSector, setSelectedSector] = useState<string>("all")
   const [selectedDemand, setSelectedDemand] = useState<string>("all")
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/market-trends/dashboard`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
       .then((data) => {
         setDashboard(data)
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn("[market-trends] fetch failed:", err)
+        setError(err instanceof Error ? err.message : "Failed to load data")
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -45,6 +62,19 @@ export default function MarketTrends() {
     return (
       <div className="flex items-center justify-center min-h-screen bg-slate-100 dark:bg-slate-950">
         <Loader2 className="h-8 w-8 animate-spin text-slate-900 dark:text-slate-100" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-100 dark:bg-slate-950">
+        <div className="text-center p-8">
+          <p className="text-red-500 mb-4">{error}</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+            Réessayer
+          </button>
+        </div>
       </div>
     )
   }
@@ -199,7 +229,7 @@ export default function MarketTrends() {
                     </div>
                     <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
                       <p className="text-xs text-slate-500">{t("marketTrends.salary")}</p>
-                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.salaryAvg.toLocaleString()} TND</p>
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{formatSalary(item.salaryAvg)}</p>
                     </div>
                     <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
                       <p className="text-xs text-slate-500">{t("marketTrends.unemployment")}</p>
@@ -281,7 +311,7 @@ export default function MarketTrends() {
                       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{sector.sector}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-green-600 dark:text-green-400">{sector.avgSalary.toLocaleString()} TND</p>
+                      <p className="text-sm font-bold text-green-600 dark:text-green-400">{formatSalary(sector.avgSalary)}</p>
                     </div>
                   </div>
                 ))}

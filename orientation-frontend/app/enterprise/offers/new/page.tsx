@@ -8,9 +8,11 @@ import { Button } from "lib/components/ui/button"
 import { Input } from "lib/components/ui/input"
 import { Label } from "lib/components/ui/label"
 import { ArrowLeft, Plus, Loader2, X, Briefcase } from "lucide-react"
+import { useTranslations } from "@/lib/i18n/context"
 
 export default function NewJobOffer() {
   const router = useRouter()
+  const t = useTranslations()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [skillInput, setSkillInput] = useState("")
@@ -61,13 +63,13 @@ export default function NewJobOffer() {
 
       const data = await res.json()
       if (!res.ok) {
-        setError(data.message || "Failed to create offer")
+        setError(data.message || t("enterprisePages.registrationFailed"))
         return
       }
 
       router.push("/enterprise/dashboard")
     } catch (err) {
-      setError("Network error. Please try again.")
+      setError(t("errors.networkError"))
     } finally {
       setLoading(false)
     }
@@ -81,7 +83,7 @@ export default function NewJobOffer() {
           className="inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 mb-6 transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          Retour
+          {t("common.back")}
         </button>
 
         <Card className="rounded-3xl border border-slate-200/80 shadow-lg dark:border-slate-800 dark:bg-slate-900/90">
@@ -89,9 +91,9 @@ export default function NewJobOffer() {
             <div className="mx-auto mb-4 h-14 w-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
               <Briefcase className="h-7 w-7 text-white" />
             </div>
-            <CardTitle className="text-2xl">Nouvelle Offre d'Emploi</CardTitle>
+            <CardTitle className="text-2xl">{t("enterprise.newOffer")}</CardTitle>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Publiez une offre pour trouver les meilleurs talents
+              {t("enterprise.publishOffer")}
             </p>
           </CardHeader>
 
@@ -104,26 +106,26 @@ export default function NewJobOffer() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="title">Titre du Poste *</Label>
+                <Label htmlFor="title">{t("enterprisePages.offerTitle")} *</Label>
                 <Input
                   id="title"
                   name="title"
                   value={form.title}
                   onChange={handleChange}
-                  placeholder="Ex: Développeur Full Stack"
+                  placeholder={t("enterprisePages.offerTitle")}
                   required
                   className="rounded-xl"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="description">Description *</Label>
+                <Label htmlFor="description">{t("enterprisePages.offerDescription")} *</Label>
                 <textarea
                   id="description"
                   name="description"
                   value={form.description}
                   onChange={handleChange}
-                  placeholder="Décrivez le poste, les responsabilités, et le profil recherché..."
+                  placeholder={t("enterprisePages.offerDescriptionPlaceholder")}
                   required
                   className="w-full min-h-[120px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -131,48 +133,48 @@ export default function NewJobOffer() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="location">Localisation</Label>
+                  <Label htmlFor="location">{t("enterprisePages.location")}</Label>
                   <Input
                     id="location"
                     name="location"
                     value={form.location}
                     onChange={handleChange}
-                    placeholder="Tunis, Sfax..."
+                    placeholder={t("enterprisePages.locationPlaceholder")}
                     className="rounded-xl"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="contractType">Type de Contrat</Label>
+                  <Label htmlFor="contractType">{t("enterprise.contractType")}</Label>
                   <Input
                     id="contractType"
                     name="contractType"
                     value={form.contractType}
                     onChange={handleChange}
-                    placeholder="CDI, CDD, Stage, Freelance"
+                    placeholder={t("enterprisePages.contractTypePlaceholder")}
                     className="rounded-xl"
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="salary">Salaire</Label>
+                <Label htmlFor="salary">{t("enterprise.salary")}</Label>
                 <Input
                   id="salary"
                   name="salary"
                   value={form.salary}
                   onChange={handleChange}
-                  placeholder="Ex: 2000 TND - 4000 TND"
+                  placeholder={t("enterprisePages.salaryPlaceholder")}
                   className="rounded-xl"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label>Compétences Requises</Label>
+                <Label>{t("enterprise.requiredSkills")}</Label>
                 <div className="flex gap-2">
                   <Input
                     value={skillInput}
                     onChange={(e) => setSkillInput(e.target.value)}
-                    placeholder="Ex: React, Node.js..."
+                    placeholder={t("common.skillPlaceholder")}
                     className="rounded-xl"
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addSkill())}
                   />
@@ -203,9 +205,9 @@ export default function NewJobOffer() {
                 className="w-full rounded-xl h-11 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-medium"
               >
                 {loading ? (
-                  <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Publication...</span>
+                  <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> {t("enterprisePages.publishing")}</span>
                 ) : (
-                  "Publier l'Offre"
+                  t("enterprise.publishOffer")
                 )}
               </Button>
             </form>

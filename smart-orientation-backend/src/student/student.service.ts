@@ -16,22 +16,32 @@ export class StudentService {
   // إنشاء طالب
   //////////////////////////////
   async create(data: any, userId: number) {
-    const math = this.calculateControlSubject(
+    const math = this.finalGrade(
       data.mathMain ?? data.math,
       data.mathControl,
     );
 
-    const physics = this.calculateControlSubject(
+    const physics = this.finalGrade(
       data.physicsMain ?? data.physics,
       data.physicsControl,
     );
 
-    const svt = this.calculateControlSubject(
+    const svt = this.finalGrade(
       data.svtMain ?? data.svt,
       data.svtControl,
     );
 
-    const bacAverage = this.calculateControlAverage(
+    const french = this.finalGrade(
+      data.frenchMain ?? data.french,
+      data.frenchControl,
+    );
+
+    const english = this.finalGrade(
+      data.englishMain ?? data.english,
+      data.englishControl,
+    );
+
+    const bacAverage = this.finalGrade(
       data.mgMain ?? data.bacAverage,
       data.mgControl,
     );
@@ -41,6 +51,8 @@ export class StudentService {
       math,
       physics,
       svt,
+      french,
+      english,
       bacAverage,
     });
     const existing = await this.prisma.student.findMany({
@@ -59,8 +71,8 @@ export class StudentService {
           math,
           physics,
           svt,
-          french: data.french,
-          english: data.english,
+          french,
+          english,
           bacAverage,
           FG: Number(FG.toFixed(2)),
           gov: data.gov || null,
@@ -74,8 +86,8 @@ export class StudentService {
           math,
           physics,
           svt,
-          french: data.french,
-          english: data.english,
+          french,
+          english,
           bacAverage,
           FG: Number(FG.toFixed(2)),
           gov: data.gov || null,
@@ -93,16 +105,10 @@ export class StudentService {
   //////////////////////////////
   // حساب الكنترول
   //////////////////////////////
-  calculateControlSubject(main?: number, control?: number) {
+  finalGrade(main?: number, control?: number) {
     if (main == null) return 0;
     if (control == null) return main;
-    return (main + control * 2) / 3;
-  }
-
-  calculateControlAverage(main?: number, control?: number) {
-    if (main == null) return 0;
-    if (control == null) return main;
-    return (main + control * 2) / 3;
+    return (main * 2 + control) / 3;
   }
 
   //////////////////////////////
@@ -170,9 +176,50 @@ export class StudentService {
     }
   }
   update(userId: number, data: any) {
+    const math = this.finalGrade(
+      data.mathMain ?? data.math,
+      data.mathControl,
+    );
+
+    const physics = this.finalGrade(
+      data.physicsMain ?? data.physics,
+      data.physicsControl,
+    );
+
+    const svt = this.finalGrade(
+      data.svtMain ?? data.svt,
+      data.svtControl,
+    );
+
+    const french = this.finalGrade(
+      data.frenchMain ?? data.french,
+      data.frenchControl,
+    );
+
+    const english = this.finalGrade(
+      data.englishMain ?? data.english,
+      data.englishControl,
+    );
+
+    const bacAverage = this.finalGrade(
+      data.mgMain ?? data.bacAverage,
+      data.mgControl,
+    );
+
     return this.prisma.student.update({
-      where: { userId: userId }, // 🔥 هذا أهم سطر
-      data,
+      where: { userId: userId },
+      data: {
+        name: data.name,
+        bacType: data.bacType,
+        math,
+        physics,
+        svt,
+        french,
+        english,
+        bacAverage,
+        FG: data.FG,
+        gov: data.gov || null,
+      },
     });
   }
 
@@ -213,45 +260,8 @@ export class StudentService {
       }
 
       return Number(result.toFixed(2));
-    } catch {
-      return 0;
-    }
-
-    let expr = formula.toUpperCase();
-
-    // 🔥 replace variables
-    expr = expr.replace(/FG/g, student.FG || 0);
-    expr = expr.replace(/ANG/g, student.english || 0);
-    expr = expr.replace(/AR/g, student.arabic || 0);
-    expr = expr.replace(/M/g, student.math || 0);
-    expr = expr.replace(/F/g, student.french || 0);
-    expr = expr.replace(/ESP/g, student.spanish || 0);
-    expr = expr.replace(/IT/g, student.italian || 0);
-    expr = expr.replace(/ALL/g, student.german || 0);
-    expr = expr.replace(/HG/g, student.historyGeo || 0);
-    expr = expr.replace(/PH/g, student.philosophy || 0);
-    expr = expr.replace(/SP/g, student.sport || 0);
-    expr = expr.replace(/INFO/g, student.informatics || 0);
-    expr = expr.replace(/TECH/g, student.technical || 0);
-    expr = expr.replace(/ECON/g, student.economics || 0);
-    expr = expr.replace(/GESTION/g, student.management || 0);
-    expr = expr.replace(/SVT/g, student.svt || 0);
-    expr = expr.replace(/TE/g, student.technical || 0);
-    expr = expr.replace(/INF/g, student.informatics || 0);
-    expr = expr.replace(/SPT/g, student.sport || 0);
-    expr = expr.replace(/FR/g, student.french || 0);
-
-    try {
-      // 🔥 مهم: let مش const
-      let result = this.evaluateFormula(formula, variables);
-
-      // 🎯 bonus 7%
-      if (student.sameGov) {
-        result = result * 1.07;
-      }
-
-      return Number(result.toFixed(2));
-    } catch {
+    } catch (e) {
+      console.warn("[student] formula evaluation failed:", e);
       return 0;
     }
   }

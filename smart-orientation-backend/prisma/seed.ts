@@ -164,7 +164,7 @@ async function main() {
     where: {
       title: {
         in: [
-          "Bienvenue sur Smart Orientation",
+          "Bienvenue sur ORIA",
           "Pensez a completer votre test",
           "Demo: rapport PDF disponible",
         ],
@@ -176,7 +176,7 @@ async function main() {
     data: [
       {
         studentId: null,
-        title: "Bienvenue sur Smart Orientation",
+        title: "Bienvenue sur ORIA",
         message: "Explorez les roadmaps et lancez le chatbot pour une recommandation rapide.",
       },
       {

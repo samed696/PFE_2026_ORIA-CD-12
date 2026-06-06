@@ -7,8 +7,10 @@ import { Button } from '@/lib/components/ui/button';
 import { Input } from '@/lib/components/ui/input';
 import { Select } from '@/lib/components/ui/select';
 import { Label } from '@/lib/components/ui/label';
-import { ChatMessage, BacType, ProgramClassification } from '@/lib/types/ai';
+import { ChatMessage, BacType, ProgramClassification, Program } from '@/lib/types/ai';
 import { API_BASE_URL } from '@/lib/api/config';
+import { Plus, PanelLeftClose, PanelLeft } from 'lucide-react';
+import ChatHistorySidebar, { type Conversation } from '@/app/components/ChatHistorySidebar';
 
 const BAC_TYPES: BacType[] = ['MATH', 'SVT', 'ECO', 'TECH', 'INFO', 'LETTRES', 'SPORT'];
 
@@ -372,6 +374,20 @@ interface ChatWidgetProps {
   hideHeader?: boolean;
 }
 
+const generateId = () =>
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+const chatStorageKey = (base: string) => {
+  if (typeof window === 'undefined') return null;
+
+  const email = localStorage.getItem('email');
+
+  if (!email) return null;
+
+  return `${base}_${email}`;
+};
 export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetProps) {
   const [messages, setMessages] = useState<MessageWithPrograms[]>([]);
   const [inputMessage, setInputMessage] = useState('');
@@ -379,6 +395,7 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
   const [bac, setBac] = useState<BacType>('MATH');
   const [language, setLanguage] = useState<'fr' | 'ar'>('fr');
   const [interest, setInterest] = useState<string>('');
+  const [autoFilledScore, setAutoFilledScore] = useState(false);
   const [t, setT] = useState<Record<string, string> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [chatStarted, setChatStarted] = useState(false);
@@ -392,6 +409,20 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
   const lastUserMessage = [...messages].reverse().find((msg) => msg.role === 'user')?.content || '';
   const suggestionContext = chatStarted ? lastUserMessage : inputMessage;
   const suggestionIntent = detectSuggestionIntent(suggestionContext);
+
+  // ─── Multi-conversation state ───
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Desktop open by default, mobile closed by default
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1024px)');
+    if (!mql.matches) setSidebarOpen(false);
+    const handler = (e: MediaQueryListEvent) => setSidebarOpen(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }, []);
 
   useEffect(() => {
     const result = generateSuggestions(
@@ -408,33 +439,131 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
     setSuggestions(result);
   }, [bac, language, score, interest, suggestionContext, suggestionIntent, suggestionRefreshKey]);
 
+  // ─── On mount: load interest, comparisonData, conversations ───
   useEffect(() => {
-    const savedMessages = localStorage.getItem('chatHistory');
-    const savedInterest = localStorage.getItem('chatInterest');
-
-    if (savedInterest) {
-      setInterest(savedInterest);
-    }
-
-    if (savedMessages) {
-      try {
-        const parsed = JSON.parse(savedMessages) as MessageWithPrograms[];
-        const normalized = parsed.map((msg) => ({
-          ...msg,
-          timestamp: new Date(msg.timestamp),
-        }));
-        setMessages(normalized);
-        setChatStarted(true);
-      } catch {
+    const interestKey = chatStorageKey('chatInterest');
+    if (interestKey) {
+      const savedInterest = localStorage.getItem(interestKey);
+      if (savedInterest) {
+        setInterest(savedInterest);
       }
     }
+
+    let comparisonDataLoaded = false;
+    const compKey = chatStorageKey('comparisonData');
+    if (compKey) {
+      const comparisonDataRaw = localStorage.getItem(compKey);
+      if (comparisonDataRaw) {
+        try {
+          const parsed = JSON.parse(comparisonDataRaw);
+          if (parsed.tScore != null) {
+            setScore(String(parsed.tScore));
+            setAutoFilledScore(true);
+            comparisonDataLoaded = true;
+          }
+          if (parsed.bacType && BAC_TYPES.includes(parsed.bacType)) {
+            setBac(parsed.bacType as BacType);
+          }
+        } catch (e) { console.warn("[chat] failed to restore comparisons", e) }
+      }
+    }
+
+    const scopedKey = chatStorageKey('oria_chat_conversations');
+    console.log("CHAT LOAD KEY", scopedKey);
+    let savedConversations = null;
+    if (scopedKey) {
+      savedConversations = localStorage.getItem(scopedKey);
+    }
+    console.log("CHAT DATA", savedConversations);
+
+    if (savedConversations) {
+      try {
+        const parsed: Conversation[] = JSON.parse(savedConversations);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setConversations(parsed);
+
+          const sorted = [...parsed].sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+          );
+          const active = sorted[0];
+          setActiveConversationId(active.id);
+
+          if (active.messages?.length > 0) {
+            const normalized = active.messages.map((msg: any) => ({
+              ...msg,
+              timestamp: new Date(msg.timestamp),
+            }));
+            setMessages(normalized);
+            setChatStarted(true);
+          }
+
+          if (!comparisonDataLoaded) {
+            if (active.score != null) setScore(String(active.score));
+            if (active.bac && (BAC_TYPES as readonly string[]).includes(active.bac)) setBac(active.bac as BacType);
+          }
+          if (active.language) setLanguage(active.language as 'fr' | 'ar');
+
+          return;
+        }
+      } catch (e) { console.warn("[chat] failed to restore conversations", e) }
+    }
+
+    // Clean up old-format unscoped keys (cannot determine user ownership)
+    localStorage.removeItem('oria_chat_history');
+    localStorage.removeItem('chatHistory');
+
+    // No history at all → start fresh
+    const newConv: Conversation = {
+      id: generateId(),
+      title: 'Nouvelle discussion',
+      messages: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setConversations([newConv]);
+    setActiveConversationId(newConv.id);
   }, []);
 
+  // ─── Sync current messages back to active conversation ───
   useEffect(() => {
-    if (messages.length > 0) {
-      localStorage.setItem('chatHistory', JSON.stringify(messages));
-    }
+    if (!activeConversationId || messages.length === 0) return;
+
+    setConversations((prev) => {
+      const target = prev.find((c) => c.id === activeConversationId);
+      if (!target) return prev;
+
+      const firstUserMsg = messages.find((m) => m.role === 'user');
+      const isDefaultTitle = !target.title || target.title === 'Nouvelle discussion';
+
+      return prev.map((c) =>
+        c.id === activeConversationId
+          ? {
+              ...c,
+              messages,
+              score: score || undefined,
+              bac,
+              language,
+              title: isDefaultTitle && firstUserMsg
+                ? firstUserMsg.content.slice(0, 50)
+                : c.title,
+              updatedAt: new Date().toISOString(),
+            }
+          : c,
+      );
+    });
   }, [messages]);
+
+  // ─── Persist conversations to localStorage ───
+  useEffect(() => {
+    const key = chatStorageKey('oria_chat_conversations');
+    console.log("CHAT SAVE KEY", key);
+    if (key && conversations.length > 0) {
+      console.log("CHAT DATA", conversations);
+localStorage.setItem(
+  key,
+  JSON.stringify(conversations)
+);    }
+  }, [conversations]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -454,13 +583,14 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
         }
 
         const res = await fetch(`${API_BASE_URL}/chatbot/roadmap-cards?${params.toString()}`);
+        const data: RoadmapCardsResponse = await res.json();
         if (res.ok) {
-          const data: RoadmapCardsResponse = await res.json();
           setRoadmapCards(data.cards);
         } else {
           setRoadmapCards([]);
         }
-      } catch {
+      } catch (e) {
+        console.warn("[chat] failed to load roadmap cards", e)
         setRoadmapCards([]);
       } finally {
         setRoadmapCardsLoading(false);
@@ -477,7 +607,7 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
 
     const numScore = parseFloat(score);
     if (isNaN(numScore) || numScore < 0) {
-      alert('Please enter a valid score');
+      alert(isArabic ? 'الرجاء إدخال نقطة صالحة' : 'Veuillez entrer un score valide');
       return;
     }
 
@@ -501,18 +631,18 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
         headers: {
           'Content-Type': 'application/json',
         },
-        
+
         body: JSON.stringify({
           message: inputMessage,
           studentData: {
             score: numScore,
             bacType: bac,
             language,
-            interest, // Update component
+            interest,
           },
         }),
       });
-      
+
       const data = await res.json();
 
       if (res.ok && data.reply) {
@@ -527,7 +657,9 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
         const errorMessage: MessageWithPrograms = {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `Error: ${data.error || 'Failed to get response'}`,
+          content: isArabic
+          ? `خطأ: ${data.error || 'تعذر الحصول على الرد'}`
+          : `Erreur : ${data.error || 'Échec de la récupération de la réponse'}`,
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, errorMessage]);
@@ -536,7 +668,9 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
       const errorMessage: MessageWithPrograms = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        content: isArabic
+          ? `خطأ: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`
+          : `Erreur : ${error instanceof Error ? error.message : 'Erreur inconnue'}`,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -547,21 +681,96 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
   };
 
   useEffect(() => {
-    if (interest) {
-      localStorage.setItem('chatInterest', interest);
+    const key = chatStorageKey('chatInterest');
+    if (key && interest) {
+      localStorage.setItem(key, interest);
     }
   }, [interest]);
 
-  const clearChat = () => {
+  // ─── Conversation handlers ───
+
+  const handleNewConversation = () => {
+    const newConv: Conversation = {
+      id: generateId(),
+      title: 'Nouvelle discussion',
+      messages: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setConversations((prev) => [newConv, ...prev]);
+    setActiveConversationId(newConv.id);
     setMessages([]);
-    localStorage.removeItem('chatHistory');
-    localStorage.removeItem('chatInterest');
     setChatStarted(false);
-    setInterest('');
   };
 
-  const hideSuggestionChips = showRoadmaps;
+  const handleSelectConversation = (id: string) => {
+    if (id === activeConversationId) return;
 
+    const conv = conversations.find((c) => c.id === id);
+    if (!conv) return;
+
+    setActiveConversationId(id);
+
+    if (conv.messages?.length > 0) {
+      const normalized = conv.messages.map((msg: any) => ({
+        ...msg,
+        timestamp: new Date(msg.timestamp),
+      }));
+      setMessages(normalized);
+      setChatStarted(true);
+    } else {
+      setMessages([]);
+      setChatStarted(false);
+    }
+
+    if (conv.score != null) setScore(String(conv.score));
+    if (conv.bac && (BAC_TYPES as readonly string[]).includes(conv.bac)) setBac(conv.bac as BacType);
+    if (conv.language) setLanguage(conv.language as 'fr' | 'ar');
+  };
+
+  const handleDeleteConversation = (id: string) => {
+    if (id === activeConversationId) {
+      const remaining = conversations.filter((c) => c.id !== id);
+      if (remaining.length > 0) {
+        const sorted = [...remaining].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+        );
+        const next = sorted[0];
+        setActiveConversationId(next.id);
+
+        if (next.messages?.length > 0) {
+          const normalized = next.messages.map((msg: any) => ({
+            ...msg,
+            timestamp: new Date(msg.timestamp),
+          }));
+          setMessages(normalized);
+          setChatStarted(true);
+        } else {
+          setMessages([]);
+          setChatStarted(false);
+        }
+
+        if (next.score != null) setScore(String(next.score));
+        if (next.bac && (BAC_TYPES as readonly string[]).includes(next.bac)) setBac(next.bac as BacType);
+        if (next.language) setLanguage(next.language as 'fr' | 'ar');
+      } else {
+        const newConv: Conversation = {
+          id: generateId(),
+          title: 'Nouvelle discussion',
+          messages: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        setConversations([newConv]);
+        setActiveConversationId(newConv.id);
+        setMessages([]);
+        setChatStarted(false);
+        return;
+      }
+    }
+
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+  };
 
   const sendRoadmapPrompt = async (prompt: string) => {
     if (isLoading) return;
@@ -620,7 +829,9 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
         const errorMessage: MessageWithPrograms = {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `Error: ${data.error || 'Failed to get response'}`,
+          content: isArabic
+          ? `خطأ: ${data.error || 'تعذر الحصول على الرد'}`
+          : `Erreur : ${data.error || 'Échec de la récupération de la réponse'}`,
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, errorMessage]);
@@ -629,7 +840,9 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
       const errorMessage: MessageWithPrograms = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        content: isArabic
+          ? `خطأ: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`
+          : `Erreur : ${error instanceof Error ? error.message : 'Erreur inconnue'}`,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -642,7 +855,7 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
 
   const renderProgramCategory = (
     title: string,
-    programs: any[],
+    programs: Program[],
     icon: string,
     color: string,
   ) => {
@@ -658,11 +871,11 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
           </span>
         </div>
         <ul className="space-y-1 text-sm">
-          {programs.map((prog: any, idx: number) => (
+          {programs.map((prog: Program, idx: number) => (
             <li key={idx} className="pl-4 border-l border-gray-300 dark:border-gray-600">
               <div className="font-medium">{prog.program}</div>
               <div className="text-xs text-gray-500 dark:text-gray-400">
-                {prog.institution} • Score: {prog.lastScore || 'N/A'}
+                {prog.institution} • {isArabic ? `النقطة: ${prog.lastScore || 'غير متاح'}` : `Score : ${prog.lastScore || 'N/D'}`}
               </div>
             </li>
           ))}
@@ -674,7 +887,6 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
   const isArabic = language === 'ar';
 
   useEffect(() => {
-    // fetch i18n strings from backend; suggestions are generated locally
     const lang = language || 'fr';
 
     (async () => {
@@ -689,357 +901,425 @@ export default function ChatWidget({ onClose, hideHeader = false }: ChatWidgetPr
   }, [language]);
 
   const containerClasses = hideHeader
-    ? 'h-full bg-white dark:bg-gray-900 p-3'
-    : 'min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4';
+    ? 'h-full bg-white dark:bg-gray-900 flex'
+    : 'flex h-[calc(100vh-4rem)] bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800';
 
-  const wrapperClasses = hideHeader ? 'h-full flex flex-col gap-4' : 'max-w-4xl mx-auto space-y-4';
+  const wrapperClasses = hideHeader
+    ? 'h-full flex flex-col flex-1 min-w-0'
+    : 'flex-1 flex flex-col min-w-0';
 
   const messageWrapperClasses = hideHeader
     ? 'flex-1 overflow-y-auto bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700'
-    : 'space-y-4 max-h-[500px] overflow-y-auto bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700';
+    : 'flex-1 overflow-y-auto px-4 py-2';
 
   return (
-
     <div className={containerClasses}>
+      {/* Sidebar — only in full-page mode */}
+      {!hideHeader && (
+        <ChatHistorySidebar
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          onSelect={handleSelectConversation}
+          onNew={handleNewConversation}
+          onDelete={handleDeleteConversation}
+          isOpen={sidebarOpen}
+          onToggle={() => setSidebarOpen((v) => !v)}
+          language={language}
+        />
+      )}
+
+      {/* Main chat area */}
       <div className={wrapperClasses}>
-        {!hideHeader ? (
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-800 dark:text-white">🎓 AI Orientation Assistant</h1>
-              <p className="text-gray-600 dark:text-gray-300 mt-1">
-                Get intelligent recommendations for your university path
-              </p>
-            </div>
-            <Link href="/">
-              <Button variant="outline">← Back</Button>
-            </Link>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between mb-4 border-b border-gray-200 pb-3 dark:border-gray-700">
-            <div className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-              <span>🤖</span>
-              <span>AI Assistant</span>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full border border-gray-200 bg-white px-3 py-1 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-            >
-              X
-            </button>
-          </div>
-        )}
-
-        {!chatStarted && (
-          <Card className="border-2 border-indigo-200 dark:border-indigo-800 bg-white dark:bg-gray-800">
-            <CardHeader>
-              <CardTitle>Start Your Orientation Journey</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-gray-600 dark:text-gray-300 text-sm">
-                Tell us about yourself to get personalized recommendations
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <Label htmlFor="score" className="font-semibold">
-                    Your Score
-                  </Label>
-                  <Input
-                    id="score"
-                    type="number"
-                    min="0"
-                    max="200"
-                    step="0.5"
-                    placeholder="e.g., 150.5"
-                    value={score}
-                    onChange={(e) => setScore(e.target.value)}
-                    className="mt-2"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="bac" className="font-semibold">
-                    Bac Type
-                  </Label>
-                  <Select value={bac} onChange={(e) => setBac(e.target.value as BacType)}>
-                    {BAC_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="language" className="font-semibold">
-                    Language
-                  </Label>
-                  <Select value={language} onChange={(e) => setLanguage(e.target.value as 'fr' | 'ar')}>
-                    <option value="fr">Français 🇫🇷</option>
-                    <option value="ar">العربية 🇹🇳</option>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Interest Selector */}
-              <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-                <Label className="font-semibold block mb-3">
-                  {isArabic ? 'ما هي اهتماماتك؟ (اختياري)' : 'What are your interests? (optional)'}
-                </Label>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  {INTEREST_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setInterest(interest === option.id ? '' : option.id)}
-                      className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all duration-200 ${
-                        interest === option.id
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
-                          : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-indigo-300 hover:bg-indigo-50/50'
-                      }`}
-                    >
-                      <span className="text-2xl">{option.icon}</span>
-                      <span className="text-sm font-medium">
-                        {isArabic ? option.arLabel : option.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                {interest && (
-                  <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-2">
-                    {isArabic
-                      ? `تم اختيار: ${INTEREST_OPTIONS.find((o) => o.id === interest)?.arLabel}`
-                      : `Selected: ${INTEREST_OPTIONS.find((o) => o.id === interest)?.label}`}
-                  </p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-200 dark:border-gray-700">
-            <div className="flex-1">
-              <Label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                Score: {score} • Bac: {bac}
-                {interest && ` • Interest: ${INTEREST_OPTIONS.find((o) => o.id === interest)?.label || interest}`}
-                {' • '} {language === 'ar' ? '🇹🇳' : '🇫🇷'}
-              </Label>
-            </div>
-
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowRoadmaps((v) => !v)}
-                className="whitespace-nowrap"
-              >
-                🗺️ Roadmaps
-              </Button>
-              {chatStarted && (
-                <Button variant="outline" size="sm" onClick={clearChat}>
-                  Clear Chat
-                </Button>
-              )}
-            </div>
-          </div>
-
-        {showRoadmaps && (
-          <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3 animate-[fadeIn_0.2s_ease-out] dark:border-slate-700 dark:bg-slate-900/40">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">🗺️ Roadmaps</p>
-              <button
-                type="button"
-                onClick={() => setShowRoadmaps(false)}
-                className="text-xs text-indigo-600 dark:text-indigo-300 hover:underline"
-              >
-                Back
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {roadmapCardsLoading ? (
-                <div className="col-span-full text-center py-4">
-                  <div className="flex gap-2 justify-center">
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
+        {/* Inner scrollable content */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="max-w-5xl mx-auto space-y-2 p-3">
+            {!hideHeader ? (
+              <div className="flex items-center justify-between px-3 py-2.5 border-b border-gray-200/60 dark:border-gray-700/60 bg-white/50 dark:bg-gray-900/50 backdrop-blur-sm shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen((v) => !v)}
+                    className="p-1.5 rounded-lg hover:bg-white/70 dark:hover:bg-gray-800/70 text-gray-500 dark:text-gray-400 transition-colors"
+                    aria-label="Toggle sidebar"
+                  >
+                    {sidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">🎓</span>
+                    <h1 className="text-sm font-semibold text-gray-800 dark:text-white tracking-tight">
+                      {isArabic ? 'مساعد التوجيه الذكي' : "Assistant d'orientation IA"}
+                    </h1>
                   </div>
-                  <p className="text-xs text-slate-500 mt-2">Loading roadmaps...</p>
                 </div>
-              ) : roadmapCards.length === 0 ? (
-                <div className="col-span-full text-center py-4 text-sm text-slate-500">
-                  {isArabic ? 'لا توجد مسارات متاحة' : 'No roadmaps available for this profile'}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleNewConversation}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-medium shadow-sm shadow-indigo-500/20 hover:shadow-md hover:shadow-indigo-500/30 hover:from-indigo-600 hover:to-purple-700 active:scale-[0.97] transition-all duration-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{isArabic ? 'جديدة' : 'Nouvelle'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoadmaps((v) => !v)}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    🗺️ <span>{isArabic ? 'مسارات' : 'Roadmaps'}</span>
+                  </button>
+                  <div className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-1" />
+                  <Link
+                    href="/dashboard"
+                    className="text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 px-2 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    ← {isArabic ? 'رجوع' : 'Retour'}
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between mb-4 border-b border-gray-200 pb-3 dark:border-gray-700">
+                <div className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
+                  <span>🤖</span>
+                  <span>{isArabic ? 'المساعد الذكي' : 'Assistant IA'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full border border-gray-200 bg-white px-3 py-1 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                >
+                  X
+                </button>
+              </div>
+            )}
+
+            {!chatStarted && (
+              <Card className="border-2 border-indigo-200 dark:border-indigo-800 bg-white dark:bg-gray-800">
+                <CardHeader>
+                  <CardTitle>{isArabic ? 'ابدأ رحلة التوجيه الخاصة بك' : 'Commencez votre parcours d\'orientation'}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-gray-600 dark:text-gray-300 text-sm">
+                    {isArabic ? 'أخبرنا عن نفسك للحصول على توصيات مخصصة' : 'Parlez-nous de vous pour obtenir des recommandations personnalisées'}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <Label htmlFor="score" className="font-semibold">
+                        {autoFilledScore ? 'Votre Score T (auto)' : isArabic ? 'نقطتك' : 'Votre Score'}
+                      </Label>
+                      {autoFilledScore ? (
+                        <p className="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-2">
+                          {score} ✅
+                        </p>
+                      ) : (
+                        <Input
+                          id="score"
+                          type="number"
+                          min="0"
+                          max="200"
+                          step="0.5"
+                          placeholder={isArabic ? 'مثال: 150.5' : 'ex : 150.5'}
+                          value={score}
+                          onChange={(e) => setScore(e.target.value)}
+                          className="mt-2"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <Label htmlFor="bac" className="font-semibold">
+                        {isArabic ? 'نوع الباكالوريا' : 'Type de Bac'}
+                      </Label>
+                      <Select value={bac} onChange={(e) => setBac(e.target.value as BacType)}>
+                        {BAC_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="language" className="font-semibold">
+                        {isArabic ? 'اللغة' : 'Langue'}
+                      </Label>
+                      <Select value={language} onChange={(e) => setLanguage(e.target.value as 'fr' | 'ar')}>
+                        <option value="fr">Français 🇫🇷</option>
+                        <option value="ar">العربية 🇹🇳</option>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {/* Interest Selector */}
+                  <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <Label className="font-semibold block mb-3">
+                      {isArabic ? 'ما هي اهتماماتك؟ (اختياري)' : 'What are your interests? (optional)'}
+                    </Label>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      {INTEREST_OPTIONS.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setInterest(interest === option.id ? '' : option.id)}
+                          className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all duration-200 ${
+                            interest === option.id
+                              ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
+                              : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-indigo-300 hover:bg-indigo-50/50'
+                          }`}
+                        >
+                          <span className="text-2xl">{option.icon}</span>
+                          <span className="text-sm font-medium">
+                            {isArabic ? option.arLabel : option.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {interest && (
+                      <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-2">
+                        {isArabic
+                          ? `تم اختيار: ${INTEREST_OPTIONS.find((o) => o.id === interest)?.arLabel}`
+                          : isArabic ? `المحدد: ${INTEREST_OPTIONS.find((o) => o.id === interest)?.arLabel}` : `Sélectionné : ${INTEREST_OPTIONS.find((o) => o.id === interest)?.label}`}
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Score context chips */}
+            {(score || bac || interest) && (
+              <div className="flex flex-wrap items-center gap-1.5 px-1">
+                {score && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/20 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/40">
+                    {isArabic ? `النقطة: ${score}` : `Score: ${score}`}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-50 dark:bg-slate-800/40 text-[11px] font-medium text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-700/40">
+                  {bac}
+                </span>
+                {interest && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-[11px] font-medium text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800/40">
+                    {INTEREST_OPTIONS.find((o) => o.id === interest)?.icon}{' '}
+                    {isArabic
+                      ? INTEREST_OPTIONS.find((o) => o.id === interest)?.arLabel
+                      : INTEREST_OPTIONS.find((o) => o.id === interest)?.label}
+                  </span>
+                )}
+                <span className="text-[11px]">{language === 'ar' ? '🇹🇳' : '🇫🇷'}</span>
+              </div>
+            )}
+
+            {showRoadmaps && (
+              <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3 animate-[fadeIn_0.2s_ease-out] dark:border-slate-700 dark:bg-slate-900/40">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100">🗺️ Roadmaps</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoadmaps(false)}
+                    className="text-xs text-indigo-600 dark:text-indigo-300 hover:underline"
+                  >
+                    {isArabic ? 'رجوع' : 'Retour'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {roadmapCardsLoading ? (
+                    <div className="col-span-full text-center py-4">
+                      <div className="flex gap-2 justify-center">
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
+                      </div>
+                      <p className="text-xs text-slate-500 mt-2">{isArabic ? 'جاري تحميل المسارات...' : 'Chargement des roadmaps...'}</p>
+                    </div>
+                  ) : roadmapCards.length === 0 ? (
+                    <div className="col-span-full text-center py-4 text-sm text-slate-500">
+                      {isArabic ? 'لا توجد مسارات متاحة' : 'Aucune roadmap disponible pour ce profil'}
+                    </div>
+                  ) : (
+                    roadmapCards.map((c) => (
+                      <button
+                        key={c.domain}
+                        type="button"
+                        onClick={() => {
+                          const prompt = `roadmap ${c.field}`;
+                          sendRoadmapPrompt(prompt);
+                        }}
+                        className="group rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/60"
+                        style={{
+                          borderColor: `${c.color}55`,
+                          background: `linear-gradient(135deg, ${c.color}25 0%, rgba(255,255,255,0) 70%)`,
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl" aria-hidden="true">{c.icon}</span>
+                          <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">{isArabic ? c.labelAr : c.labelFr}</span>
+                        </div>
+                        <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300">
+                          {isArabic ? 'انقر لعرض المسار' : 'Cliquez pour voir la roadmap'}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+
+            <div className={messageWrapperClasses}>
+
+              {!chatStarted ? (
+                <div className="mx-auto max-w-2xl py-8 text-center">
+                  <p className="text-gray-400 dark:text-gray-500 mb-4 text-sm">
+                    {t?.empty_intro || (isArabic ? '💬 لا توجد رسائل بعد. املأ بياناتك واسأل سؤالاً للبدء!' : '💬 Aucun message pour le moment. Remplissez vos informations et posez une question !')}
+                  </p>
+                  {suggestions.length > 0 && (
+                    <div className="space-y-2" dir={isArabic ? 'rtl' : 'ltr'}>
+                      {suggestions.map((q, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setInputMessage(q);
+                            setTimeout(() => inputRef.current?.focus(), 100);
+                          }}
+                          className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-start text-sm font-medium leading-relaxed text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-indigo-500 dark:hover:bg-gray-700"
+                        >
+                          <span className="shrink-0 text-base" aria-hidden="true">📌</span>
+                          <span className="flex-1">{q}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
-                roadmapCards.map((c) => (
-                  <button
-                    key={c.domain}
-                    type="button"
-                    onClick={() => {
-                      const prompt = `roadmap ${c.field}`;
-                      sendRoadmapPrompt(prompt);
-                    }}
-                    className="group rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/60"
-                    style={{
-                      borderColor: `${c.color}55`,
-                      background: `linear-gradient(135deg, ${c.color}25 0%, rgba(255,255,255,0) 70%)`,
-                    }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl" aria-hidden="true">{c.icon}</span>
-                      <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">{isArabic ? c.labelAr : c.labelFr}</span>
+                <>
+                  {messages.map((msg) => (
+                    <div key={msg.id} className={'flex items-end gap-2 ' + (msg.role === 'user' ? 'justify-end' : 'justify-start')}>
+                      {msg.role === 'assistant' && (
+                        <div className="flex-shrink-0 w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs shadow-sm mt-1">
+                          🤖
+                        </div>
+                      )}
+                      <div className={'max-w-[82%] ' + (msg.role === 'user' ? 'order-1' : 'order-2')}>
+                        <div className={'px-4 py-3 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded-2xl rounded-bl-md shadow-sm border border-gray-100 dark:border-gray-700' + (msg.role === 'user' ? ' bg-gradient-to-br from-indigo-500 to-indigo-600 text-white rounded-br-md shadow-md shadow-indigo-200/50 dark:shadow-indigo-900/30' : '')}>
+                          <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+
+                        {msg.programs && msg.role === 'assistant' && (
+                          <div className="mt-3 border-t border-gray-200 dark:border-gray-700 pt-3">
+                            {renderProgramCategory(
+                              language === 'ar' ? '🟢 البرامج الآمنة' : '🟢 Safe Programs',
+                              msg.programs.safe,
+                              '✅',
+                              'border-green-400 bg-green-50 dark:bg-green-900/20',
+                            )}
+                            {renderProgramCategory(
+                              language === 'ar' ? '🟡 البرامج الممكنة' : '🟡 Possible Programs',
+                              msg.programs.possible,
+                              '⚠️',
+                              'border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20',
+                            )}
+                            {renderProgramCategory(
+                              language === 'ar' ? '🔴 البرامج الصعبة' : '🔴 Difficult Programs',
+                              msg.programs.hard,
+                              '❌',
+                              'border-red-400 bg-red-50 dark:bg-red-900/20',
+                            )}
+                          </div>
+                        )}
+
+                        <div className={`text-[10px] mt-1.5 ${msg.role === 'user' ? 'text-indigo-200' : 'text-gray-400 dark:text-gray-500'}`}>
+                          {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300">
-                      {isArabic ? 'انقر لعرض المسار' : 'Click to see roadmap'}
+                  ))}
+                  {isLoading && (
+                    <div className="flex justify-start items-end gap-2">
+                      <div className="flex-shrink-0 w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs shadow-sm mt-1">
+                        🤖
+                      </div>
+                      <div className="bg-white dark:bg-gray-800 rounded-2xl rounded-bl-md shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-3">
+                        <div className="flex gap-1.5">
+                          <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" />
+                          <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }} />
+                          <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }} />
+                        </div>
+                      </div>
                     </div>
-                  </button>
-                ))
+                  )}
+                  <div ref={messagesEndRef} />
+                </>
               )}
             </div>
           </div>
-        )}
-
-
-        <div className={messageWrapperClasses}>
-
-          {!chatStarted ? (
-            <div className="mx-auto max-w-3xl py-12 text-center">
-              <p className="text-gray-500 dark:text-gray-400 mb-6">
-                {t?.empty_intro || '💬 No messages yet. Fill in your details and ask a question to get started!'}
-              </p>
-              {!hideSuggestionChips && (
-                <div className="space-y-3" dir={isArabic ? 'rtl' : 'ltr'}>
-                  {suggestions.map((q, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setInputMessage(q);
-                        setTimeout(() => inputRef.current?.focus(), 100);
-                      }}
-                      className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-5 py-4 text-start text-base font-semibold leading-relaxed text-slate-800 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100 dark:hover:border-indigo-500 dark:hover:bg-gray-600"
-                    >
-                      <span className="shrink-0 text-lg" aria-hidden="true">
-                        📌
-                      </span>
-                      <span className="flex-1">{q}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-
-            <>
-              {messages.map((msg) => (
-                <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div
-                    className={`max-w-[80%] rounded-lg p-4 ${
-                      msg.role === 'user'
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white'
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
-
-                    {msg.programs && msg.role === 'assistant' && (
-                      <div className="mt-4 border-t border-gray-300 dark:border-gray-600 pt-4">
-                        {renderProgramCategory(
-                          language === 'ar' ? '🟢 البرامج الآمنة' : '🟢 Safe Programs',
-                          msg.programs.safe,
-                          '✅',
-                          'border-green-400 bg-green-50 dark:bg-green-900/20',
-                        )}
-                        {renderProgramCategory(
-                          language === 'ar' ? '🟡 البرامج الممكنة' : '🟡 Possible Programs',
-                          msg.programs.possible,
-                          '⚠️',
-                          'border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20',
-                        )}
-                        {renderProgramCategory(
-                          language === 'ar' ? '🔴 البرامج الصعبة' : '🔴 Difficult Programs',
-                          msg.programs.hard,
-                          '❌',
-                          'border-red-400 bg-red-50 dark:bg-red-900/20',
-                        )}
-                      </div>
-                    )}
-
-                    <div className="text-xs mt-2 opacity-70">
-                      {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {isLoading && (
-                <div className="flex justify-start">
-                  <div className="bg-gray-100 dark:bg-gray-700 rounded-lg p-4">
-                    <div className="flex gap-2">
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
-                    </div>
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </>
-          )}
         </div>
 
-        <form onSubmit={handleSendMessage} className="bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3">
-          {!chatStarted && score && (
-            <div className="text-xs text-green-600 dark:text-green-400 font-semibold">
-              ✅ Ready to start! Ask me anything about your university path.
-            </div>
-          )}
-          {chatStarted && !score && (
-            <div className="text-xs text-red-600 dark:text-red-400">
-              ⚠️ Please fill in your score above before sending a message
-            </div>
-          )}
-          {chatStarted && !isLoading && !hideSuggestionChips && (
-            <div className="flex flex-wrap gap-2" dir={isArabic ? 'rtl' : 'ltr'}>
-              {suggestions.map((q, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setInputMessage(q);
-                    setTimeout(() => inputRef.current?.focus(), 100);
-                  }}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-100 dark:hover:border-indigo-500 dark:hover:bg-gray-600"
+        {/* Floating input area */}
+        <div className="sticky bottom-0 px-4 pb-4 pt-3 bg-gradient-to-t from-white/95 via-white/95 to-transparent dark:from-gray-900/95 dark:via-gray-900/95 dark:to-transparent">
+          <div className="max-w-5xl mx-auto">
+            {(chatStarted && !score) && (
+              <div className="text-[11px] text-red-500 dark:text-red-400 text-center mb-2">
+                {isArabic ? '⚠️ الرجاء إدخال نقطتك قبل إرسال رسالة' : '⚠️ Veuillez renseigner votre score avant d\'envoyer un message'}
+              </div>
+            )}
+            <form onSubmit={handleSendMessage}>
+              <div className="flex items-end gap-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-lg shadow-gray-200/50 dark:shadow-black/20 p-1.5 focus-within:border-indigo-300 dark:focus-within:border-indigo-600 transition-all duration-200">
+                <Input
+                  ref={inputRef}
+                  value={inputMessage}
+                  onChange={(e) => setInputMessage(e.target.value)}
+                  placeholder={
+                    isArabic
+                      ? 'اسأل أي سؤال عن مسارك الجامعي...'
+                      : 'Posez une question sur votre parcours universitaire...'
+                  }
+                  disabled={isLoading || !score}
+                  dir={isArabic ? 'rtl' : 'ltr'}
+                  className="flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 px-3 py-2.5 text-sm placeholder:text-gray-400 dark:placeholder:text-gray-500"
+                />
+                <Button
+                  type="submit"
+                  disabled={isLoading || !inputMessage.trim() || !score}
+                  className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shrink-0 disabled:opacity-40 transition-all"
                 >
-                  {q}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex gap-2">
-            <Input
-              ref={inputRef}
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              placeholder={
-                isArabic
-                  ? 'اسأل أي سؤال عن مسارك الجامعي...'
-                  : 'Ask any question about your university path...'
-              }
-              disabled={isLoading || !score}
-              dir={isArabic ? 'rtl' : 'ltr'}
-              className="flex-1"
-            />
-            <Button
-              type="submit"
-              disabled={isLoading || !inputMessage.trim() || !score}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white"
-            >
-              {isLoading ? '⏳' : '📤'} {isLoading ? 'Sending...' : 'Send'}
-            </Button>
+                  {isLoading ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" />
+                      <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }} />
+                      <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }} />
+                    </span>
+                  ) : (
+                    isArabic ? 'إرسال' : 'Envoyer'
+                  )}
+                </Button>
+              </div>
+              {!chatStarted && score && (
+                <div className="text-[11px] text-green-600 dark:text-green-400 text-center mt-2">
+                  {isArabic ? '✅ جاهز للبدء! اسألني أي سؤال عن مسارك الجامعي.' : "✅ Prêt à commencer ! Posez-moi toutes vos questions sur votre parcours universitaire."}
+                </div>
+              )}
+              <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center mt-1.5">
+                {isArabic ? '💡 كن محدداً فيما تريد معرفته - المسارات المهنية، صعوبة البرنامج، أو فرص القبول.' : '💡 Astuce : Soyez précis - parcours, difficulté ou admission.'}
+              </p>
+            </form>
+            {chatStarted && !isLoading && suggestions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2" dir={isArabic ? 'rtl' : 'ltr'}>
+                {suggestions.map((q, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setInputMessage(q);
+                      setTimeout(() => inputRef.current?.focus(), 100);
+                    }}
+                    className="rounded-full border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:border-indigo-600 dark:hover:bg-gray-700"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            💡 Tip: Be specific about what you want to know - career paths, program difficulty, or admission chances.
-          </p>
-        </form>
+        </div>
       </div>
     </div>
   );

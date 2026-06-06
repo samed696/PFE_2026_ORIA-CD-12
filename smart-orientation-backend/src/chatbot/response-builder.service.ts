@@ -10,6 +10,26 @@ export type QueryIntent =
   | 'location'
   | 'general';
 
+// ============================================================
+// 📋 STANDARDIZED RESPONSE STRUCTURE
+// Every AI response follows this schema for consistency.
+// ============================================================
+export interface StructuredResponse {
+  introduction: string; // Greeting + context summary
+  recommendation: string; // Main recommendation (program, domain, career)
+  explanation: string; // Why this fits the student
+  compatibilityReasoning: string; // Score/gap/bac reasoning
+  roadmapSuggestion: string; // Suggested learning path step
+  careerOpportunities: string; // Job prospects
+  conclusion: string; // Closing + follow-up question
+}
+
+function buildScoreBadge(score?: number, level?: string): string {
+  if (!score && !level) return '';
+  const emoji = level === 'Safe' ? '✅' : level === 'Medium' ? '⚡' : '🚀';
+  return score ? `${emoji} Score: ${score}` : emoji;
+}
+
 export type StudentData = {
   name?: string;
   score?: number;
@@ -568,6 +588,143 @@ ${this.getRandomElement(headers.futureOutlook)} ${outlook}`;
       return 'compatible avec le télétravail';
     }
     return 'avec bonnes perspectives';
+  }
+
+  // ============================================================
+  // 📋 STRUCTURED RESPONSE BUILDER (NEW)
+  // Produces consistent, well-formatted responses every time.
+  // Structure: intro → recommendation → explanation → roadmap → career → conclusion
+  // ============================================================
+  buildStructuredResponse(
+    studentData?: StudentData,
+    program?: RankedProgram,
+    field?: FieldData,
+    lang: 'fr' | 'ar' = 'fr',
+  ): string {
+    const hasScore =
+      typeof studentData?.score === 'number' &&
+      Number.isFinite(studentData.score);
+    const score = hasScore ? Number(studentData.score) : 0;
+    const bac = studentData?.bacType || 'non précisé';
+    const fieldName = field?.field || '';
+
+    const blocks: string[] = [];
+    const isArabic = lang === 'ar';
+
+    // 1. Introduction
+    if (isArabic) {
+      const greet = studentData?.name ? `${studentData.name}،` : '';
+      const scoreText = hasScore ? `معدل ${score}` : '';
+      blocks.push(`${greet} مرحبا`);
+      if (bac || hasScore) {
+        blocks.push(
+          `📋 الملف: باك ${bac}${scoreText ? ` - ${scoreText}` : ''}`,
+        );
+      }
+    } else {
+      const greet = studentData?.name ? `${studentData.name},` : '';
+      blocks.push(`${greet} Bonjour`);
+      if (bac || hasScore) {
+        blocks.push(
+          `📋 Profil: Bac ${bac}${hasScore ? ` - Score ${score}` : ''}`,
+        );
+      }
+    }
+
+    // 2. Recommendation
+    if (program) {
+      const lastScore = program.matchingBac?.lastScore;
+      const diff = hasScore && lastScore ? score - lastScore : undefined;
+      const level =
+        diff !== undefined
+          ? diff >= 10
+            ? 'Safe'
+            : diff >= -5
+              ? 'Medium'
+              : 'Difficult'
+          : 'Medium';
+      const emoji = level === 'Safe' ? '✅' : level === 'Medium' ? '⚡' : '🚀';
+
+      if (isArabic) {
+        blocks.push(`🎯 **التوصية:** ${program.name || program.program}`);
+        blocks.push(`   🏛 ${program.institution}`);
+        blocks.push(
+          `   ${emoji} آخر score: ${lastScore || '?'} — ${level === 'Safe' ? 'آمن' : level === 'Medium' ? 'متوسط' : 'صعب'}`,
+        );
+      } else {
+        blocks.push(
+          `🎯 **Recommandation:** ${program.name || program.program}`,
+        );
+        blocks.push(`   🏛 ${program.institution}`);
+        blocks.push(
+          `   ${emoji} Dernier score: ${lastScore || '?'} — ${level}`,
+        );
+      }
+    } else if (fieldName) {
+      if (isArabic) {
+        blocks.push(`🎯 **المجال:** ${fieldName}`);
+      } else {
+        blocks.push(`🎯 **Domaine:** ${fieldName}`);
+      }
+    }
+
+    // 3. Compatibility Reasoning
+    if (program && hasScore && program.matchingBac?.lastScore) {
+      const diff = score - program.matchingBac.lastScore;
+      if (isArabic) {
+        if (diff >= 10)
+          blocks.push(
+            `✅ **التوافق:** معدلك ${score} أعلى من آخر score (${program.matchingBac.lastScore}) — فرصتك ممتازة ✅`,
+          );
+        else if (diff >= -5)
+          blocks.push(
+            `⚡ **التوافق:** معدلك قريب (${score} vs ${program.matchingBac.lastScore}) — فرصة كويسة ⚡`,
+          );
+        else
+          blocks.push(
+            `🚀 **التوافق:** ${program.matchingBac.lastScore - score} نقطة فرق — يحتاج مجهود 🚀`,
+          );
+      } else {
+        if (diff >= 10)
+          blocks.push(
+            `✅ **Compatibilité:** Ton score (${score}) dépasse le dernier score (${program.matchingBac.lastScore}) — chances excellentes ✅`,
+          );
+        else if (diff >= -5)
+          blocks.push(
+            `⚡ **Compatibilité:** Score proche (${score} vs ${program.matchingBac.lastScore}) — bonne chance ⚡`,
+          );
+        else
+          blocks.push(
+            `🚀 **Compatibilité:** Écart de ${program.matchingBac.lastScore - score} points — demande effort 🚀`,
+          );
+      }
+    }
+
+    // 4. Career Opportunities
+    if (field) {
+      const demand = field.demand_in_tunisia;
+      const outlook = field.future_outlook;
+      const unemp = field.unemployment_risk;
+
+      if (isArabic) {
+        blocks.push(
+          `💼 **الفرص:** ${demand ? `الطلب ${demand}` : ''}${outlook ? ` — ${outlook}` : ''}${unemp ? ` | البطالة ${unemp}` : ''}`,
+        );
+      } else {
+        blocks.push(
+          `💼 **Débouchés:** ${demand ? `Demande ${demand}` : ''}${outlook ? ` — ${outlook}` : ''}${unemp ? ` | Chômage ${unemp}` : ''}`,
+        );
+      }
+    }
+
+    // 5. Conclusion
+    if (isArabic) {
+      blocks.push('💬 **تحب تعرف أكثر على برامج معينة ولا تحب مقارنة؟');
+    } else {
+      blocks.push('💬 **Tu veux voir des programmes spécifiques ou comparer ?');
+    }
+
+    return blocks.join('\n\n');
   }
 
   // ===== MAIN RESPONSE BUILDERS =====

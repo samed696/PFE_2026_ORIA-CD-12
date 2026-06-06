@@ -14,6 +14,8 @@ import { DynamicRoadmapService } from './services/dynamic-roadmap.service';
 import { ProfileFilterService } from './services/profile-filter.service';
 import { GemmaEnhancerService } from './gemma-enhancer.service';
 import { OrientationDatasetService } from './services/orientation-dataset.service';
+import { EmbeddingsService } from '../ai/embeddings/embeddings.service';
+import { VectorStoreService } from '../ai/vector-store/vector-store.service';
 
 // Generators
 import { FollowupGenerator } from '../ai/generators/followup.generator';
@@ -35,6 +37,8 @@ import { FollowupGenerator } from '../ai/generators/followup.generator';
     ProfileFilterService,
     GemmaEnhancerService,
     OrientationDatasetService,
+    EmbeddingsService,
+    VectorStoreService,
   ],
   exports: [
     ChatbotService,
@@ -50,6 +54,8 @@ import { FollowupGenerator } from '../ai/generators/followup.generator';
     ProfileFilterService,
     GemmaEnhancerService,
     OrientationDatasetService,
+    EmbeddingsService,
+    VectorStoreService,
   ],
 })
 export class ChatbotModule {}

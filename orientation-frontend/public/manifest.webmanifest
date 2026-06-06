@@ -1,6 +1,6 @@
 {
-  "name": "Smart Orientation",
-  "short_name": "Orientation",
+  "name": "ORIA",
+  "short_name": "ORIA",
   "description": "Plateforme intelligente d'orientation professionnelle et academique",
   "start_url": "/dashboard",
   "scope": "/",

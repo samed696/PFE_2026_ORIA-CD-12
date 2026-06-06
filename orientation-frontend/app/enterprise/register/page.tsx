@@ -2,14 +2,16 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { API_BASE_URL } from "@/lib/api/config"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "lib/components/ui/card"
 import { Button } from "lib/components/ui/button"
 import { Input } from "lib/components/ui/input"
 import { Label } from "lib/components/ui/label"
-import { Building2, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react"
+import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react"
 import { useTranslations } from "@/lib/i18n/context"
 import BackToHomeButton from "../../components/navigation/BackToHomeButton"
+import Link from "next/link"
 
 export default function EnterpriseRegister() {
   const t = useTranslations()
@@ -64,11 +66,18 @@ export default function EnterpriseRegister() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 via-white to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4">
+        <Link href="/" className="mb-8 block">
+          <Image
+            src="/logo-oria.png"
+            alt="ORIA Logo"
+            width={140}
+            height={60}
+            priority
+            style={{ width: "auto", height: "60px" }}
+          />
+        </Link>
         <Card className="w-full max-w-md text-center p-8 rounded-3xl border border-green-200 dark:border-green-800">
-          <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-            <Building2 className="h-8 w-8 text-green-600 dark:text-green-400" />
-          </div>
           <CardTitle className="text-2xl mb-2">{t("enterprise.registerTitle")}</CardTitle>
           <p className="text-slate-500 dark:text-slate-400 mb-4">
             {t("enterprise.registerDesc")}
@@ -82,10 +91,23 @@ export default function EnterpriseRegister() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col items-center justify-center p-4">
       <div className="fixed top-4 left-4 z-50">
         <BackToHomeButton />
       </div>
+      
+      <Link href="/" className="mb-8 block">
+        <div className="relative h-20 w-48">
+          <Image
+            src="/logo-oria.png"
+            alt="ORIA Logo"
+            fill
+            className="object-contain"
+            priority
+          />
+        </div>
+      </Link>
+
       <div className="w-full max-w-2xl">
         <button
           onClick={() => router.push("/")}
@@ -97,9 +119,6 @@ export default function EnterpriseRegister() {
 
         <Card className="rounded-3xl border border-slate-200/80 shadow-[0_24px_70px_-30px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900/90">
           <CardHeader className="text-center pb-2">
-            <div className="mx-auto mb-4 h-16 w-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
-              <Building2 className="h-8 w-8 text-white" />
-            </div>
             <CardTitle className="text-2xl">{t("enterprise.registerTitle")}</CardTitle>
             <CardDescription className="text-slate-500 dark:text-slate-400">
               {t("enterprise.registerDesc")}

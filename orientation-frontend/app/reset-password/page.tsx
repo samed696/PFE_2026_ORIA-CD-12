@@ -4,15 +4,17 @@ import { useMemo, useState, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, Lock } from "lucide-react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card"
-import { Input } from "../components/ui/input"
-import { Button } from "../components/ui/button"
-import { Label } from "../components/ui/label"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/lib/components/ui/card"
+import { Input } from "@/lib/components/ui/input"
+import { Button } from "@/lib/components/ui/button"
+import { Label } from "@/lib/components/ui/label"
 import { API_BASE_URL } from "@/lib/api/config"
+import { useTranslations } from "@/lib/i18n/context"
 
 function ResetPasswordContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const t = useTranslations()
 
   const token = useMemo(() => searchParams.get("token") || "", [searchParams])
 
@@ -28,22 +30,22 @@ function ResetPasswordContent() {
     setSuccess("")
 
     if (!token) {
-      setError("Invalid reset link. Please request a new one.")
+      setError(t("resetPassword.invalidLink"))
       return
     }
 
     if (!newPassword || !confirmPassword) {
-      setError("Please fill all fields")
+      setError(t("errors.required"))
       return
     }
 
     if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters")
+      setError(t("auth.passwordMinLength"))
       return
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match")
+      setError(t("auth.passwordsDoNotMatch"))
       return
     }
 
@@ -64,17 +66,17 @@ function ResetPasswordContent() {
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.message || "Failed to reset password")
+        setError(data.message || t("resetPassword.failed"))
         return
       }
 
-      setSuccess("Password reset successfully. Redirecting to login...")
+      setSuccess(t("resetPassword.success"))
 
       setTimeout(() => {
         router.push("/login")
       }, 1200)
     } catch (err) {
-      setError("Failed to reset password")
+      setError(t("resetPassword.failed"))
     } finally {
       setLoading(false)
     }
@@ -93,10 +95,10 @@ function ResetPasswordContent() {
               </Link>
               <div className="flex-1">
                 <CardTitle className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                  Reset Password
+                  {t("resetPassword.title")}
                 </CardTitle>
                 <CardDescription className="text-sm text-slate-500 dark:text-slate-400">
-                  Set your new password
+                  {t("resetPassword.subtitle")}
                 </CardDescription>
               </div>
             </div>
@@ -118,14 +120,14 @@ function ResetPasswordContent() {
             {!success && (
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="newPassword">New Password</Label>
+                  <Label htmlFor="newPassword">{t("common.newPassword")}</Label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       id="newPassword"
                       type="password"
                       className="rounded-xl pl-10"
-                      placeholder="Enter new password"
+                      placeholder={t("resetPassword.newPasswordPlaceholder")}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       disabled={loading}
@@ -134,14 +136,14 @@ function ResetPasswordContent() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm Password</Label>
+                  <Label htmlFor="confirmPassword">{t("common.confirmNewPassword")}</Label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       id="confirmPassword"
                       type="password"
                       className="rounded-xl pl-10"
-                      placeholder="Confirm new password"
+                      placeholder={t("resetPassword.confirmPasswordPlaceholder")}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       disabled={loading}
@@ -150,7 +152,7 @@ function ResetPasswordContent() {
                 </div>
 
                 <Button type="submit" disabled={loading} className="h-11 w-full rounded-xl">
-                  {loading ? "Resetting..." : "Reset Password"}
+                  {loading ? t("resetPassword.resetting") : t("resetPassword.resetBtn")}
                 </Button>
               </form>
             )}

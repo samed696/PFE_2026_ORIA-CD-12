@@ -168,7 +168,8 @@ export class OrientationTestService {
       const file = join(process.cwd(), 'data', 'jobs.json');
       const parsed = JSON.parse(readFileSync(file, 'utf8'));
       return Array.isArray(parsed) ? parsed : (parsed.domains ?? []);
-    } catch {
+    } catch (e) {
+      console.warn("[orientation-test] failed to load jobs:", e);
       return [];
     }
   }

@@ -3,7 +3,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export interface Domain {
+  id?: string;
   field: string;
+  category?: string;
+  bacTypes?: string[];
   aliases: string[];
   keywords: string[];
   education: string[];
@@ -123,8 +126,9 @@ export class DomainMatcherService {
       '',
     );
 
-    // Remove special characters but keep alphanumeric, spaces, and accented chars for now
-    normalized = normalized.replace(/[^\w\s\u00C0-\u017F]/g, ' ');
+    // Remove special characters but keep alphanumeric, Arabic, spaces, and accented chars.
+    // Arabic aliases such as "تطوير" and "شبكات" are first-class domain terms.
+    normalized = normalized.replace(/[^\w\s\u0600-\u06FF\u00C0-\u017F]/g, ' ');
 
     if (rules.remove_accents) {
       normalized = normalized.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
@@ -155,7 +159,7 @@ export class DomainMatcherService {
       .toLowerCase()
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '') // Remove accents
-      .replace(/[^a-z0-9\s]/g, ' ') // Remove special chars, keep alphanumeric and spaces
+      .replace(/[^a-z0-9\u0600-\u06FF\s]/g, ' ') // Keep Arabic too
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -266,39 +270,39 @@ export class DomainMatcherService {
     const semanticPatterns: { [key: string]: RegExp[] } = {
       IT: [
         /\b(dev|develop|code|program|web|app|software|data|cyber|tech|digital)\b/i,
-        /\b(برمج|تطوير|ويب|موقع|تطبيق|برنامج|بيانات|سيبر|تقني|رقمي)\b/i,
+        /(برمج|تطوير|ويب|موقع|تطبيق|برنامج|بيانات|سيبر|تقني|رقمي)/i,
       ],
       Engineering: [
         /\b(engineer|ingenieur|genie|mechanic|electric|civil|industrial|energy|robot)\b/i,
-        /\b(هندسة|مهندس|ميكانيك|كهرباء|مدني|صناعي|طاقة|روبوت|آلي)\b/i,
+        /(هندسة|مهندس|ميكانيك|كهرباء|مدني|صناعي|طاقة|روبوت|آلي)/i,
       ],
       'Medical / Health': [
         /\b(medical|health|medecine|doctor|nurse|pharmacy|hospital|clinic|patient)\b/i,
-        /\b(طب|صحة|طبيب|ممرض|صيدلي|مستشفى|عيادة|مريض|علاج)\b/i,
+        /(طب|صحة|طبيب|ممرض|صيدلي|مستشفى|عيادة|مريض|علاج)/i,
       ],
       'Business / Management': [
         /\b(business|management|finance|marketing|economy|commerce|account|audit)\b/i,
-        /\b(أعمال|إدارة|مالية|تسويق|اقتصاد|تجارة|محاسبة|مراجعة)\b/i,
+        /(أعمال|إدارة|مالية|تسويق|اقتصاد|تجارة|محاسبة|مراجعة)/i,
       ],
       Science: [
         /\b(science|research|lab|chemistry|physics|biology|math|environment|study)\b/i,
-        /\b(علم|بحث|مختبر|كيمياء|فيزياء|أحياء|رياضيات|بيئة|دراسة)\b/i,
+        /(علم|بحث|مختبر|كيمياء|فيزياء|أحياء|رياضيات|بيئة|دراسة)/i,
       ],
       Languages: [
         /\b(language|translation|literature|linguistics|communication|writing|journalism)\b/i,
-        /\b(لغة|ترجمة|أدب|لغويات|تواصل|كتابة|صحافة|تحرير)\b/i,
+        /(لغة|ترجمة|أدب|لغويات|تواصل|كتابة|صحافة|تحرير)/i,
       ],
       Law: [
         /\b(law|legal|justice|court|lawyer|judge|tribunal|regulation|compliance)\b/i,
-        /\b(قانون|قضائي|عدالة|محكمة|محامي|قاضي|جهة|تنظيم|التزام)\b/i,
+        /(قانون|قضائي|عدالة|محكمة|محامي|قاضي|جهة|تنظيم|التزام)/i,
       ],
       'Arts & Design': [
         /\b(art|design|creative|graphic|visual|music|cinema|fashion|architecture)\b/i,
-        /\b(فن|تصميم|إبداع|جرافيك|بصري|موسيقى|سينما|أزياء|عمارة)\b/i,
+        /(فن|تصميم|إبداع|جرافيك|بصري|موسيقى|سينما|أزياء|عمارة)/i,
       ],
       'Social Sciences': [
         /\b(social|sociology|psychology|anthropology|politics|community|society|culture)\b/i,
-        /\b(اجتماع|علم نفس|أنثروبولوجيا|سياسة|مجتمع|ثقافة|سكان|تنمية)\b/i,
+        /(اجتماع|علم نفس|أنثروبولوجيا|سياسة|مجتمع|ثقافة|سكان|تنمية)/i,
       ],
     };
 

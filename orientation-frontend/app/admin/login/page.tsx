@@ -2,15 +2,17 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { API_BASE_URL } from "@/lib/api/config"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "lib/components/ui/card"
 import { Button } from "lib/components/ui/button"
 import { Input } from "lib/components/ui/input"
 import { Label } from "lib/components/ui/label"
-import { Shield, ArrowLeft, Eye, EyeOff, Loader2, LogIn } from "lucide-react"
+import { ArrowLeft, Eye, EyeOff, Loader2, LogIn } from "lucide-react"
 import { storeRole } from "@/lib/use-role"
 import { useTranslations } from "@/lib/i18n/context"
 import BackToHomeButton from "../../components/navigation/BackToHomeButton"
+import Link from "next/link"
 
 export default function AdminLogin() {
   const t = useTranslations()
@@ -26,7 +28,7 @@ export default function AdminLogin() {
     setError("")
 
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      const res = await fetch(`${API_BASE_URL}/auth/admin-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -38,14 +40,9 @@ export default function AdminLogin() {
         return
       }
 
-      if (data.user.role !== "ADMIN") {
-        setError(t("errors.accessDenied"))
-        return
-      }
-
       localStorage.setItem("token", data.access_token)
       localStorage.setItem("email", data.user.email)
-      storeRole("ADMIN")
+      storeRole(data.user.role)
 
       router.push("/admin")
     } catch {
@@ -56,10 +53,22 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-violet-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-violet-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col items-center justify-center p-4">
       <div className="fixed top-4 left-4 z-50">
         <BackToHomeButton />
       </div>
+      
+      <Link href="/" className="mb-8 block">
+        <Image
+          src="/logo-oria.png"
+          alt="ORIA Logo"
+          width={140}
+          height={60}
+          priority
+          style={{ width: "auto", height: "60px" }}
+        />
+      </Link>
+
       <div className="w-full max-w-md">
         <button onClick={() => router.push("/choose-role")} className="inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 mb-6 transition-colors">
           <ArrowLeft className="h-4 w-4" />
@@ -68,9 +77,6 @@ export default function AdminLogin() {
 
         <Card className="rounded-3xl border border-purple-200/80 dark:border-purple-800/80 shadow-[0_24px_70px_-30px_rgba(168,85,247,0.35)] dark:bg-slate-900/90">
           <CardHeader className="text-center pb-2">
-            <div className="mx-auto mb-4 h-16 w-16 rounded-2xl bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center shadow-lg">
-              <Shield className="h-8 w-8 text-white" />
-            </div>
             <CardTitle className="text-2xl">{t("admin.loginTitle")}</CardTitle>
             <CardDescription className="text-slate-500 dark:text-slate-400">
               {t("admin.welcomeBack")}

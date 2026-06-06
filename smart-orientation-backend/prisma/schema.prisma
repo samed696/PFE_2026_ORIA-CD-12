@@ -63,6 +63,9 @@ model User {
   enterprise Enterprise?
 
   createdAt DateTime @default(now())
+
+  @@index([role])
+  @@index([createdAt])
 }
 
 //////////////////////////////
@@ -87,6 +90,9 @@ model Enterprise {
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([sector])
+  @@index([createdAt])
 }
 
 model JobOffer {
@@ -105,6 +111,10 @@ model JobOffer {
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([enterpriseId])
+  @@index([isActive])
+  @@index([createdAt])
 }
 
 model RequiredSkill {
@@ -116,6 +126,7 @@ model RequiredSkill {
   jobOffer   JobOffer @relation(fields: [jobOfferId], references: [id])
 
   @@unique([jobOfferId, name])
+  @@index([name])
 }
 
 //////////////////////////////
@@ -189,6 +200,10 @@ model Student {
   notifications Notification[]
 
   createdAt    DateTime @default(now())
+
+  @@index([bacType])
+  @@index([FG])
+  @@index([createdAt])
 }
 
 //////////////////////////////
@@ -222,6 +237,10 @@ model Filiere {
   scores      FiliereScore[]
 
   skills      Skill[]  @relation("FiliereSkills")
+
+  @@index([program])
+  @@index([institution])
+  @@index([formula])
 }
 
 //////////////////////////////
@@ -237,6 +256,9 @@ model FiliereBac {
 
   filiereId Int
   filiere   Filiere @relation(fields: [filiereId], references: [id])
+
+  @@index([type])
+  @@index([filiereId])
 }
 
 model FiliereScore {
@@ -249,6 +271,7 @@ model FiliereScore {
   filiere   Filiere @relation(fields: [filiereId], references: [id])
 
   @@unique([filiereId, bacType])
+  @@index([bacType])
 }
 
 //////////////////////////////
@@ -264,6 +287,8 @@ model Roadmap {
   result    Json
 
   createdAt DateTime @default(now())
+
+  @@index([studentId])
 }
 
 model OrientationTest {
@@ -282,6 +307,8 @@ model OrientationTest {
   report RecommendationReport?
 
   createdAt DateTime @default(now())
+
+  @@index([studentId])
 }
 
 model RecommendationReport {
@@ -297,6 +324,8 @@ model RecommendationReport {
   recommendations Json
 
   createdAt DateTime @default(now())
+
+  @@index([studentId])
 }
 
 //////////////////////////////
@@ -318,6 +347,11 @@ model Notification {
   link      String?              // optional deep link
 
   createdAt DateTime @default(now())
+
+  @@index([studentId])
+  @@index([readAt])
+  @@index([createdAt])
+  @@index([priority])
 }
 
 //////////////////////////////
@@ -339,6 +373,9 @@ model MarketSignal {
 
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
+
+  @@index([domain])
+  @@index([demandLevel])
 }
 
 //////////////////////////////
@@ -364,4 +401,8 @@ model MarketTrend {
   createdAt DateTime @default(now())
 
   @@unique([domain, title, trendYear])
+  @@index([domain])
+  @@index([category])
+  @@index([trendYear])
+  @@index([demandLevel])
 }

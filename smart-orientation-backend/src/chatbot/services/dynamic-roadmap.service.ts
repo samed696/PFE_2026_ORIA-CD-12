@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DomainMatcherService, Domain } from './domain-matcher.service';
-import { BAC_DOMAINS, BacType } from './bac-domain-mapping';
+import { BAC_DOMAINS, BacType, resolveBacDomainNames } from './bac-domain-mapping';
 
 export interface PersonalizedDomainSuggestion {
   domain: string; // domain field (used as identifier by UI)
@@ -262,9 +262,15 @@ export class DynamicRoadmapService {
 
     // STRICT WHITELIST CHECK: Domain MUST be in the allowed list for this BAC type
     // This ensures students ONLY see compatible domains
-    const isAllowed = bacRule.allowedDomains.includes(domain.field);
+    const strictAllowed = bacRule.allowedDomains.includes(domain.field);
 
-    if (!isAllowed) {
+    // FALLBACK: Try normalized matching — require primary canonical name to match
+    // This avoids false positives from sub-domains overlapping multiple BAC types
+    const bacNames = !strictAllowed ? resolveBacDomainNames(domain.field) : [];
+    const normalizedAllowed =
+      bacNames.length > 0 && bacRule.allowedDomains.includes(bacNames[0]);
+
+    if (!strictAllowed && !normalizedAllowed) {
       return 0; // Domain not compatible with this BAC type
     }
 

@@ -88,10 +88,10 @@ export class GemmaEnhancerService {
   // 🚫 SKIP enhancement for long deterministic responses — return directly
   private readonly skipLongResponseThreshold = 250;
 
-  // ⏱️ Shorter timeout — don't wait forever for a small rewrite
+  // ⏱️ Timeout — increased for CPU-only inference
   private readonly requestTimeoutMs = Math.max(
-    5000,
-    parseInt(process.env.GEMMA_REQUEST_TIMEOUT_MS || '15000', 10) || 15000,
+    10000,
+    parseInt(process.env.GEMMA_REQUEST_TIMEOUT_MS || '30000', 10) || 30000,
   );
 
   private readonly pingTimeoutMs = Math.min(
@@ -125,10 +125,13 @@ export class GemmaEnhancerService {
 
     const originalTrimmed = (originalSegment ?? '').trim();
     const minLen = Math.max(
-      6,
-      Math.min(64, Math.floor(originalTrimmed.length * 0.12)),
+      8,
+      Math.min(40, Math.floor(originalTrimmed.length * 0.25)),
     );
     if (text.length < minLen) return true;
+
+    // Reject if longer than 3x original (model rambling)
+    if (text.length > originalTrimmed.length * 3) return true;
 
     const lowered = text.toLowerCase();
 
@@ -151,27 +154,37 @@ export class GemmaEnhancerService {
       'while keeping the meaning',
       'paraphrase the following',
       'you could say',
-      'for example:',
+      'for example',
+      "here's the rewritten",
+      'here is the rewritten',
+      'original text',
+      'original:',
+      'rewrite:',
     ];
 
     for (const phrase of forbiddenPhrases) {
       if (lowered.includes(phrase)) return true;
     }
 
-    if (/^here\s+(are|is)\b/i.test(text)) return true;
+    // Reject if it starts with common meta labels
+    if (/^(here|this is|here is|here's)\b/i.test(text)) return true;
     if (/^\s{0,3}#{1,6}\s+\S/m.test(text)) return true;
     if ((text.match(/\n\s*[-=]{3,}\s*\n/g) || []).length >= 1) return true;
+
+    // Reject if output contains the prompt instructions (model leaked them)
+    if (lowered.includes('tunisian arabic') && lowered.includes('french')) return true;
 
     return false;
   }
 
   // ============================================================
-  // GENERATION SIZE — REDUCED: num_predict = 20 (max 24)
+  // GENERATION SIZE — increased for meaningful rewrites
   // ============================================================
 
-  private numPredictForSegment(_segmentLen: number): number {
-    // Force small generation: max 24 tokens
-    return Math.min(24, Math.max(16, 20));
+  private numPredictForSegment(segmentLen: number): number {
+    // Small budget for CPU inference — prevents timeouts
+    if (segmentLen < 30) return 40;
+    return Math.min(80, Math.max(30, Math.floor(segmentLen * 0.25)));
   }
 
   // ============================================================
@@ -192,13 +205,11 @@ export class GemmaEnhancerService {
   // ============================================================
 
   private async runGenerate(segment: string): Promise<string | undefined> {
-    // Ultra-short prompt:
-    const prompt = `Rewrite naturally in Tunisian Arabic/French.
-Keep same meaning.
-Be concise.
+    // Clear, direct prompt that prevents meta-commentary
+    const prompt = `Rewrite the following text in natural Tunisian Arabic mixed with French. Keep the exact same meaning. Be concise and natural. Output ONLY the rewritten text — no explanations, no prefixes, no labels.
 
-Response:
-${segment}`;
+Original: "${segment}"
+Rewrite:`;
 
     return this.callOllama(this.enhancerModel, prompt, this.numPredictForSegment(segment.length));
   }
@@ -233,8 +244,10 @@ ${segment}`;
             keep_alive: '10m',
             options: {
               num_predict: numPredict,
-              temperature: 0.25,
-              num_ctx: 512, // Reduced context window for speed
+              temperature: 0.1, // Low temperature for deterministic rewrites
+              num_ctx: 1024,    // Larger context for better understanding
+              repeat_penalty: 1.1, // Discourage repetition
+              top_k: 30,
             },
           },
           { timeout: this.requestTimeoutMs },
@@ -262,7 +275,7 @@ ${segment}`;
 
   private async runPrompt(
     prompt: string,
-    numPredict = 20,
+    numPredict = 40,
   ): Promise<string | undefined> {
     return this.callOllama(this.enhancerModel, prompt, numPredict);
   }
@@ -282,8 +295,9 @@ ${segment}`;
       /✅\s*\*\*Compatibilit/i.test(s) ||
       /\*\*[12]️⃣/.test(s) ||
       /\n---\n/.test(s) ||
-      // Also skip: score tables, roadmap lists, program lists
-      /(?:Dernier|Compatibilit|programme\(s\)|Perspectives|Demande|Ch[oô]mage|سكور|مقارنة|برنامج)/.test(s)
+      // Only skip if contains structured table-like data with emoji list patterns
+      (/(?:Dernier|Compatibilit|programme\(s\)|Perspectives|Demande|Ch[oô]mage|سكور|مقارنة|برنامج)/.test(s) &&
+        /\n\s*[📊📈📉✅⚠️]/.test(s))
     );
   }
 
@@ -417,37 +431,10 @@ ${segment}`;
     const signals = this.inferSoftSignals(userMessage);
 
     if (kind === 'comparison') {
-      return `Add a short AI comparison note.
-Deterministic answer stays unchanged.
-Do not invent scores, programs, or eligibility.
-Cover pros/cons, personality fit, future, remote/freelance, work style.
-Under 120 words. Light Tunisian Arabic + French.
-
-User: ${userMessage || ''}
-${profileText}
-Soft signals: ${signals}
-Deterministic answer:
-${context}`;
-    }
-
-    if (kind === 'explanation') {
-      return `Explain briefly why this recommendation fits.
-Do not invent scores or programs.
-Use only the deterministic answer and profile.
-Keep it warm, realistic, under 120 words.
-
-User: ${userMessage || ''}
-${profileText}
-Soft signals: ${signals}
-Recommendation:
-${context}`;
-    }
-
-    if (kind === 'emotion') {
-      return `Write a short supportive orientation note.
-Be realistic and motivating, not dramatic.
-Do not change recommendations or invent facts.
-Under 70 words. Light Tunisian Arabic + French.
+      return `Write a very short comparison note in Tunisian Arabic/French.
+Do NOT invent scores, programs, or eligibility.
+Cover pros/cons and fit. Max 50 words.
+Output ONLY the note — no labels, no prefixes.
 
 User: ${userMessage || ''}
 ${profileText}
@@ -455,13 +442,33 @@ Answer:
 ${context}`;
     }
 
-    return `Write a short personalized summary after this deterministic recommendation.
-Use helper signals only. Do not invent scores or programs.
-Concise bullets, under 80 words.
+    if (kind === 'explanation') {
+      return `Explain briefly why this fits in Tunisian Arabic/French.
+Do NOT invent scores or programs. Max 50 words.
+Output ONLY the explanation — no labels.
 
 User: ${userMessage || ''}
 ${profileText}
-Soft signals: ${signals}
+Recommendation:
+${context}`;
+    }
+
+    if (kind === 'emotion') {
+      return `Write a short supportive note in Tunisian Arabic/French.
+Be realistic and motivating. Max 40 words.
+Output ONLY the note — no labels.
+
+User: ${userMessage || ''}
+${profileText}
+Answer:
+${context}`;
+    }
+
+    return `Write a short personalized summary in Tunisian Arabic/French.
+Max 40 words. Output ONLY the summary — no labels.
+
+User: ${userMessage || ''}
+${profileText}
 Recommendation:
 ${context}`;
   }
@@ -473,6 +480,8 @@ ${context}`;
   ): Promise<string | undefined> {
     if (original.length > 1400) return undefined;
     if (this.isRoadmapOrHardCalculation(userMessage)) return undefined;
+    // Skip supplement for simple greetings
+    if (/^(salut|bonjour|hello|hi|hey|سلام|صباح|مساء)/i.test((userMessage || '').trim())) return undefined;
 
     let kind: 'comparison' | 'explanation' | 'emotion' | 'summary' | undefined;
     if (this.isComparisonQuestion(userMessage)) kind = 'comparison';
@@ -483,12 +492,16 @@ ${context}`;
     if (!kind) return undefined;
 
     const prompt = this.buildSupplementPrompt(kind, original, userMessage, profile);
-    const supplement = await this.runPrompt(prompt, kind === 'summary' ? 20 : 24);
+    const supplement = await this.runPrompt(prompt, 60);
     const cleaned = supplement?.trim();
 
     if (!cleaned || cleaned.length < 12) return undefined;
-    if (cleaned.length > 900) return undefined;
+    if (cleaned.length > 400) return undefined;
     if (/programme invent|score invent/i.test(cleaned)) return undefined;
+    // Reject English meta-text (supplements should be in Tunisian Arabic/French)
+    if (/^(here|this is|here is|rewrite|output only|do not|don't|make sure|based on|according to|in summary|i think|personalized)/i.test(cleaned)) return undefined;
+    // Reject if mostly English (contains common English words not expected in Tunisian/French)
+    if (/\b(here|summary|based|information|provided|background|strong|math|your|you have|this is)\b/i.test(cleaned) && !/[éèêàâùûôîëïç]/i.test(cleaned)) return undefined;
 
     const title =
       kind === 'comparison'
